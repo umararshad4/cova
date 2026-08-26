@@ -18,7 +18,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let audio = AudioService()
     private let brightness = BrightnessService()
-    private let activities = ActivityService()
     private let settings = Settings.shared
     private let license = License.shared
     private let flags = FeatureFlags.shared
@@ -102,7 +101,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         audio.stop()
         brightness.stop()
-        activities.stop()
         lockScreen?.stop()
         sound.stop()
         for droplet in DropletRegistry.all { droplet.setRunning(false) }
@@ -245,24 +243,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !Self.skip("brightness") { brightness.start() }
 
-        activities.onFocus = { [weak self] name, symbol in
-            guard let self else { return }
-            if let name {
-                self.islands.push(.focus(name: name, symbol: symbol))
-            } else {
-                self.islands.withdraw(slot: "focus")
-            }
-        }
-        activities.onRecording = { [weak self] kind, active in
-            guard let self else { return }
-            if active {
-                self.islands.push(.recording(kind))
-            } else {
-                self.islands.withdraw(slot: Activity.recording(kind).slot)
-            }
-            if kind == .microphone { self.sound.play(active ? .micUnmute : .micMute) }
-        }
-
         rebuildLockScreen()
 
         // Everything optional is started by reconcileServices(), driven off the Widgets tab.
@@ -404,14 +384,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                    start: { self.lockScreen?.start() },
                    stop: { self.lockScreen?.stop() })
 
-        let wantsActivities = (settings.showFocus || settings.showRecording) && !Self.skip("activities")
-        setRunning("activities", wantsActivities,
-                   start: { self.activities.start() },
-                   stop: { self.activities.stop() })
-        if !settings.showFocus { islands.withdraw(slot: "focus") }
-        if !settings.showRecording {
-            for kind in RecordingKind.allCases { islands.withdraw(slot: Activity.recording(kind).slot) }
-        }
     }
 
     private func setRunning(_ name: String, _ wanted: Bool, start: () -> Void, stop: () -> Void) {
@@ -455,9 +427,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         islands.each { $0.effectsActive = runtime.effectsActive }
         context.effectsActive = runtime.effectsActive
         islands.setVisible(!runtime.isHidden)
-        if !Self.skip("activities") {
-            activities.setPollingEnabled(runtime.effectsActive)
-        }
         DropletRegistry.presentationDidChange()
         watchWhileHidden()
         Debug.log(

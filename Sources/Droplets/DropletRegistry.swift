@@ -11,6 +11,8 @@ enum DropletRegistry {
     @MainActor static let waveform = WaveformDroplet(media: media)
     @MainActor static let calendar = CalendarDroplet()
     @MainActor static let routes = RouteDroplet(calendar: calendar)
+    /// Focus and recording are two features over one service — see `ActivitySource`.
+    @MainActor static let activitySource = ActivitySource()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -19,6 +21,8 @@ enum DropletRegistry {
         BluetoothDroplet(),
         calendar,
         routes,
+        FocusDroplet(source: activitySource),
+        RecordingDroplet(source: activitySource),
         DownloadsDroplet(),
     ]
 

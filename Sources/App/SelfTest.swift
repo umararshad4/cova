@@ -679,6 +679,21 @@ func runDropletRegistryTests() {
         }
     }
 
+    // --- The shared ActivityService refcount ---
+    //
+    // Focus and recording run off one service. If a release stopped it while the other droplet
+    // still held it, turning Focus off would silently kill the microphone indicator too.
+    var refcount = ActivitySource.Refcount()
+    precondition(refcount.retain("focus"), "the first retain must start the service")
+    precondition(!refcount.retain("focus"), "retaining twice under one id must not start it twice")
+    precondition(!refcount.retain("recording"), "a second holder must not restart a running service")
+    precondition(!refcount.release("focus"), "releasing one of two holders must not stop the service")
+    precondition(!refcount.release("focus"), "releasing an id that no longer holds must do nothing")
+    precondition(refcount.isHeld, "the remaining holder must keep it running")
+    precondition(refcount.release("recording"), "releasing the last holder must stop the service")
+    precondition(!refcount.isHeld, "no holders means not running")
+    precondition(refcount.retain("focus"), "it must be startable again after the last release")
+
     // --- Kill switches are claimed at most once ---
     var claimed = Set<String>()
     for droplet in all {
@@ -717,7 +732,7 @@ func runDropletRegistryTests() {
     // hand-wired service; it must shrink to empty as the conversion finishes, and a droplet that
     // lands without declaring the permission it needs fails the build here. The other direction is
     // true by the type system, so this is the half worth asserting.
-    let awaitingConversion: Set<Permission> = [.camera]
+    let awaitingConversion: Set<Permission> = []
     for permission in Permission.allCases where !awaitingConversion.contains(permission) {
         precondition(!DropletRegistry.consumers(of: permission).isEmpty,
                      "\(permission.rawValue) is offered in onboarding but no droplet uses it")
