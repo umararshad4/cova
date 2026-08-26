@@ -111,14 +111,14 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Particles | Charging sparkle, device-connect burst |
 | Lock Screen | Clock, date, battery, now playing — **off by default**, see below |
 | Multi-display | An island per screen — built-in, active, or all displays |
-| Onboarding | First run explains every permission before asking, and never asks for one a disabled widget would need |
-| Settings | Seven tabs — General, Widgets, Gestures, Sounds, Notch, Privacy, License — 42 preferences, every one of them live |
+| Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
+| Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
 
 ## Free and Pro
 
 `Sources/Core/License.swift` verifies an Ed25519-signed licence blob offline with CryptoKit —
 no dependency, and no network on any blocking path. Gating happens in exactly one place,
-`AppDelegate.pro(_:)`, at the point a service is *started*, never in a view.
+`DropletContext.wants(_:)`, at the point a service is *started*, never in a view.
 
 | | Free forever | Pro |
 |---|---|---|
@@ -250,6 +250,56 @@ also polled on the fast heartbeat and collapses the island the moment it leaves.
   treatment the real Dynamic Island shows.
 - **System notification mirroring.** No sanctioned API; the alternatives break every macOS release.
 
+## Droplets
+
+Every feature is a `Droplet`: one file declaring its id, its enable preference, its pro gate, its
+kill switch, the permissions it needs, the island slots it owns, its start delay and what it depends
+on. `DropletRegistry.all` is the only place a feature is registered, and everything that used to
+enumerate features by hand reads it — the start/stop loop, the settings sidebar, onboarding's
+permission list, and the self-test.
+
+Adding a feature used to cost nine edits across four files: a service field, a callback block, a
+`setRunning` line, a config push, a teardown line, a pro gate, a kill-switch gate, a preference in
+two places, and an entry in `Permission.neededBy`. The last of those is the tell — it was a second
+list describing which feature wants which permission, and it drifted, which is how onboarding ended
+up asking for permissions that nothing switched on actually needed.
+
+```swift
+final class DownloadsDroplet: Droplet {
+    let id = "downloads"
+    let enabled = Pref(key: "showDownloads", path: \Settings.showDownloads)
+    let requiredPermissions: [Permission] = [.downloads]
+    let slots = ["download"]
+    let startDelay: Duration? = .milliseconds(300)   // first read of ~/Downloads blocks on TCC
+    ...
+}
+```
+
+`Pref` carries the historic key string *and* the key path. The string is what is already on users'
+disks and must never change; the key path means renaming the property is a compile error.
+`--self-test` writes through the path and reads the raw string back, so the two cannot drift apart,
+and `scripts/check-settings.sh` cross-checks them without launching anything.
+
+`reconcileServices()` is the whole lifecycle:
+
+```swift
+for droplet in DropletRegistry.all {
+    droplet.apply(settings)                        // config first: apply() only restarts if running
+    droplet.setRunning(context.wants(droplet))     // enabled && !skipped && pro && flag && parent
+}
+```
+
+Two rules keep the dead-preference audit honest, both enforced by `check-settings.sh`: a droplet
+file contains **no SwiftUI** and **exactly one `Pref`** — its enable key. Panes live in
+`Sources/Settings/Panes/*Pane.swift` and are excluded from the audit for the same reason the
+settings window is: showing a toggle is exactly the thing that fools you into thinking it works.
+
+Four things stay hand-wired, and the reasons are worth keeping: `AudioService` and
+`BrightnessService` are always-on with no toggle, so a droplet would need a fake preference nothing
+can turn off; `SoundService` is a sink every droplet writes to, so it lives in the context;
+`GestureService` is one *per island* because its accumulators are stateful, and a droplet is a
+singleton by construction.
+
 ## Measured cost
 
 M1 13", release build:
@@ -276,17 +326,22 @@ Everything timed rides one `Heartbeat` (250 ms fast / 2 s slow). Nothing else ma
 five more services each owning one is how a fraction of a percent becomes five.
 
 Diagnostic escape hatch used to find the above:
-`defaults write <bundle-id> debugSkipServices "media,activities,weather,downloads,routes"`
+`defaults write <bundle-id> debugSkipServices "media,activities,downloads,routes"`
+
+The tokens are droplet ids. `activities` is kept as an alias for `focus` and `recording`, which used
+to be one service.
 
 ## Layout
 
 ```
-Sources/App/        entry point, delegate, self-test
+Sources/App/        entry point, delegate, self-test, render harness
 Sources/Core/       activity model, media state, settings, heartbeat, private symbol lookup
+Sources/Droplets/   the Droplet protocol, the registry, and one file per feature
 Sources/Notch/      panel, geometry, shape, coordinator, island view
 Sources/Services/   audio, brightness, battery, media (+ applescript fallback), tap, calendar,
-                    gestures, bluetooth, activities, weather, downloads, routes, sound
-Sources/Widgets/    expanded view, waveform, calendar, weather, device, particles, settings
+                    gestures, bluetooth, activities, downloads, routes, sound
+Sources/Settings/   the settings sidebar and one pane per droplet
+Sources/Widgets/    expanded view, waveform, calendar, device, particles, settings, onboarding
 Sources/LockScreen/ CGS space controller (off by default)
 Helper/             MediaRemote child process
 ```
