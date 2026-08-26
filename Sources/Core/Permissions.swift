@@ -51,17 +51,6 @@ enum Permission: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The widget that needs it, so nothing is requested before it is used.
-    var neededBy: String {
-        switch self {
-        case .calendar, .location: return "Calendar and leave-in time"
-        case .bluetooth: return "Bluetooth device battery"
-        case .camera: return "Camera in-use indicator"
-        case .audioCapture: return "Live waveform"
-        case .downloads: return "Download progress"
-        }
-    }
-
     enum Status: Equatable {
         case notDetermined
         case granted

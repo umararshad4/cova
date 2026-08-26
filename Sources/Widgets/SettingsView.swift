@@ -16,15 +16,7 @@ struct SettingsView: View {
     @State private var licenseError: String?
     @State private var activating = false
 
-    /// Built once. `DropletContext` needs an `IslandGroup`, and the settings window has no business
-    /// touching the real one — it only ever asks `blockedReason`, which reads licence and flags.
-    private let gate = DropletContext(
-        islands: IslandGroup(),
-        settings: .shared,
-        license: .shared,
-        flags: .shared,
-        sound: SoundService()
-    )
+    private var gate: DropletContext { .inspector }
 
     var body: some View {
         NavigationSplitView {

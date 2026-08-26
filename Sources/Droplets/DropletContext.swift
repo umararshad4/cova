@@ -31,6 +31,14 @@ final class DropletContext {
         self.sound = sound
     }
 
+    /// A context for UI that only asks questions. `wants` and `blockedReason` read the settings,
+    /// the licence and the flags and nothing else — and the settings window has no business
+    /// reaching the real islands, so it gets an empty group rather than the app's.
+    @MainActor static let inspector = DropletContext(
+        islands: IslandGroup(), settings: .shared, license: .shared,
+        flags: .shared, sound: SoundService()
+    )
+
     /// Tell every droplet the island's presentation may have changed. Called by `AppDelegate` on
     /// visibility and expansion changes, and by `MediaDroplet` when playback starts or stops.
     func presentationChanged() { DropletRegistry.presentationDidChange() }
