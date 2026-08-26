@@ -36,6 +36,9 @@ final class FeatureFlags: ObservableObject {
         /// The shelf leans on global mouse monitors and a second always-present panel. If a macOS
         /// point release breaks either, this switches it off without shipping a release.
         case shelf
+        /// Notification mirroring reads an accessibility tree Apple can rearrange at any time.
+        /// This is exactly the class of feature the kill switch exists for.
+        case notifications
     }
 
     @Published private(set) var disabled: Set<String> = []

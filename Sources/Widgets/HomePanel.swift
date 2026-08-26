@@ -281,6 +281,8 @@ struct ShelfWidgetContent: View {
             EmojiWidget(droplet: DropletRegistry.emoji)
         case "reminders":
             RemindersWidget(droplet: DropletRegistry.reminders)
+        case "notifications":
+            NotificationsWidget(droplet: DropletRegistry.notifications)
         default:
             placeholder("Unknown widget", "questionmark")
         }

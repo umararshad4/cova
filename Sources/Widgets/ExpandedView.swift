@@ -17,6 +17,8 @@ struct ExpandedView: View {
         case home
         case tray
         case clipboard
+        case apps
+        case windows
     }
 
     /// An explicitly chosen pane wins outright; `.auto` keeps the historic behaviour of showing
@@ -26,6 +28,8 @@ struct ExpandedView: View {
         case .home: return .home
         case .tray: return .tray
         case .clipboard: return .clipboard
+        case .apps: return .apps
+        case .windows: return .windows
         case .auto: break
         }
         if let media = coordinator.media, media.hasTrack { return .nowPlaying }
@@ -55,6 +59,10 @@ struct ExpandedView: View {
                     ShelfPanel(store: coordinator.shelf)
                 case .clipboard:
                     ClipboardPanel(store: coordinator.clipboard)
+                case .apps:
+                    LauncherPanel(droplet: DropletRegistry.launcher)
+                case .windows:
+                    WindowsPanel(droplet: DropletRegistry.windows)
                 }
             }
             .padding(.horizontal, 16)

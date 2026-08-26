@@ -82,6 +82,8 @@ final class IslandCoordinator: ObservableObject {
         case home
         case tray
         case clipboard
+        case apps
+        case windows
 
         var symbol: String {
             switch self {
@@ -89,6 +91,8 @@ final class IslandCoordinator: ObservableObject {
             case .home: return "square.grid.2x2"
             case .tray: return "tray"
             case .clipboard: return "clock.arrow.circlepath"
+            case .apps: return "square.grid.3x3"
+            case .windows: return "macwindow"
             }
         }
 
@@ -98,6 +102,8 @@ final class IslandCoordinator: ObservableObject {
             case .home: return "Widgets"
             case .tray: return "Shelf"
             case .clipboard: return "Clipboard"
+            case .apps: return "Launcher"
+            case .windows: return "Windows"
             }
         }
     }
@@ -115,6 +121,8 @@ final class IslandCoordinator: ObservableObject {
         case .home: return CGSize(width: 560, height: 326)
         case .tray: return CGSize(width: 380, height: 172)
         case .clipboard: return CGSize(width: 430, height: 240)
+        case .apps: return CGSize(width: 430, height: 260)
+        case .windows: return CGSize(width: 380, height: 190)
         }
     }
 

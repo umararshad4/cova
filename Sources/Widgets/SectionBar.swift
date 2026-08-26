@@ -10,8 +10,8 @@ struct SectionBar: View {
 
     /// Grouped the way the panes group conceptually: content on the left, tools on the right.
     private static let groups: [[IslandCoordinator.Pane]] = [
-        [.auto, .home, .tray],
-        [.clipboard],
+        [.auto, .home, .tray, .apps],
+        [.clipboard, .windows],
     ]
 
     var body: some View {

@@ -2,6 +2,7 @@ import AVFoundation
 import AppKit
 import CoreBluetooth
 import CoreLocation
+import ApplicationServices
 import EventKit
 
 /// What Tyland needs from the system, and whether it has it.
@@ -15,6 +16,9 @@ enum Permission: String, CaseIterable, Identifiable {
     case location
     case bluetooth
     case camera
+    /// The one grant Tyland asks for only on request, and only for the two features that cannot
+    /// work without it. Note it resets on every rebuild of an ad-hoc signed binary.
+    case accessibility
     case audioCapture
     case downloads
 
@@ -27,6 +31,7 @@ enum Permission: String, CaseIterable, Identifiable {
         case .location: return "Location"
         case .bluetooth: return "Bluetooth"
         case .camera: return "Camera"
+        case .accessibility: return "Accessibility"
         case .audioCapture: return "System audio"
         case .downloads: return "Downloads folder"
         }
@@ -48,6 +53,9 @@ enum Permission: String, CaseIterable, Identifiable {
         case .camera:
             return "Lights an indicator when another app is using your camera. "
                 + "Tyland never captures video."
+        case .accessibility:
+            return "Lets Tyland move the frontmost window, and paste for you when you pick a "
+                + "clipboard entry. Nothing else uses it, and both are off until you turn them on."
         case .audioCapture:
             return "Draws the live waveform next to what's playing. Audio is reduced to four "
                 + "loudness numbers and never recorded, stored or sent anywhere."
@@ -99,6 +107,9 @@ enum Permission: String, CaseIterable, Identifiable {
             case .denied, .restricted: return .denied
             default: return .granted
             }
+        case .accessibility:
+            // A real answer, unlike the two below: AXIsProcessTrusted is a genuine pre-flight check.
+            return AXIsProcessTrusted() ? .granted : .notDetermined
         case .audioCapture, .downloads:
             return .unknown
         }
@@ -113,6 +124,7 @@ enum Permission: String, CaseIterable, Identifiable {
         case .location: return URL(string: base + "Privacy_LocationServices")
         case .bluetooth: return URL(string: base + "Privacy_Bluetooth")
         case .camera: return URL(string: base + "Privacy_Camera")
+        case .accessibility: return URL(string: base + "Privacy_Accessibility")
         case .audioCapture: return URL(string: base + "Privacy_Microphone")
         case .downloads: return URL(string: base + "Privacy_FilesAndFolders")
         }
@@ -153,6 +165,14 @@ enum Permission: String, CaseIterable, Identifiable {
                 store.requestFullAccessToReminders(completion: handler)
             } else {
                 store.requestAccess(to: .reminder, completion: handler)
+            }
+        case .accessibility:
+            // The prompt blocks, so it must not run on the main actor — the same hazard that once
+            // stalled every MainActor task in this process with no error anywhere.
+            Task.detached {
+                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+                let granted = AXIsProcessTrustedWithOptions(options as CFDictionary)
+                await MainActor.run { completion(granted) }
             }
         case .location, .bluetooth, .audioCapture, .downloads:
             // These are granted by using the feature, not by asking up front.

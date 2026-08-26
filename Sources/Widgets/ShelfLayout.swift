@@ -48,6 +48,8 @@ struct ShelfWidget: Identifiable, Equatable {
                     requires: "emoji", defaultSpan: .wide),
         ShelfWidget(id: "reminders", title: "Reminders", symbol: "checklist",
                     requires: "reminders", defaultSpan: .small),
+        ShelfWidget(id: "notifications", title: "Notifications", symbol: "bell.badge",
+                    requires: "notifications", defaultSpan: .wide),
     ]
 
     static func named(_ id: String) -> ShelfWidget? { catalog.first { $0.id == id } }

@@ -101,6 +101,26 @@ final class Settings: ObservableObject {
     /// The Home grid, as JSON. One key rather than a pile, because the shape is a list.
     @Stored("island.homeLayout") var shelfHomeLayout = ""
 
+    // MARK: - Notifications
+
+    @Stored("notifications.enabled") var notificationsEnabled = false
+
+    // MARK: - Menu bar
+
+    @Stored("menuBar.enabled") var menuBarEnabled = false
+    /// Seconds of the menu bar being untouched before the items tuck away again. 0 = never.
+    @Stored("menuBar.autoHide") var menuBarAutoHideSeconds = 15
+
+    // MARK: - Launcher
+
+    @Stored("launcher.enabled") var launcherEnabled = true
+
+    // MARK: - Windows
+
+    @Stored("windows.enabled") var windowSnapEnabled = false
+    /// Space left around a snapped window, in points.
+    @Stored("windows.gap") var windowSnapGap = 8
+
     // MARK: - Reminders
 
     @Stored("reminders.enabled") var remindersEnabled = false

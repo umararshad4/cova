@@ -23,6 +23,8 @@ enum DropletPane {
         case "timer": TimerSettingsPane(settings: settings)
         case "weather": WeatherSettingsPane(settings: settings)
         case "quickActions": QuickActionsSettingsPane(settings: settings)
+        case "windows": WindowsSettingsPane(settings: settings)
+        case "menuBar": MenuBarSettingsPane(settings: settings)
         case "lockScreen": LockScreenPane(settings: settings)
         default: EmptyView()
         }
@@ -413,6 +415,56 @@ private struct QuickActionsSettingsPane: View {
         guard panel.runModal() == .OK else { return }
         for url in panel.urls where !settings.quickActions.contains(url.path) {
             settings.quickActions.append(url.path)
+        }
+    }
+}
+
+private struct WindowsSettingsPane: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        Section {
+            StepperRow(title: "Gap around a snapped window", value: $settings.windowSnapGap,
+                       range: 0...40, step: 2, suffix: " pt")
+            if !WindowManager.isAvailable {
+                Label("Accessibility is not granted, so snapping does nothing.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                Button("Grant Accessibility…") { WindowManager.requestAccess() }
+            }
+        } footer: {
+            Text("This is the only feature that needs Accessibility. Note that the grant is keyed "
+                 + "to the app's code signature, so an unsigned build has to be re-granted every "
+                 + "time it is rebuilt.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct MenuBarSettingsPane: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        Section {
+            StepperRow(title: "Tuck away again after", value: $settings.menuBarAutoHideSeconds,
+                       range: 0...120, step: 5,
+                       suffix: settings.menuBarAutoHideSeconds == 0 ? "s (never)" : "s")
+            Button(DropletRegistry.menuBar.hidden ? "Show items" : "Hide items") {
+                DropletRegistry.menuBar.toggle()
+            }
+        } footer: {
+            Text("macOS gives no app a way to hide another app's menu bar item. What works — and "
+                 + "what every menu bar manager does — is to add a second item of our own and let "
+                 + "it grow: the bar lays out right to left, so a wide item pushes everything to "
+                 + "its left off the screen.\n\nSo this hides the items to the *left* of Tyland's. "
+                 + "⌘-drag items in the menu bar to choose which those are. It needs no "
+                 + "Accessibility and no private API, which is why it does not break when macOS "
+                 + "updates — but it cannot hide anything to the right of Tyland's, or the system "
+                 + "items.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

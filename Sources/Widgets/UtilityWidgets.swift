@@ -270,3 +270,92 @@ struct EventComposer: View {
         }
     }
 }
+
+/// Recent notifications, and an honest banner when they cannot be read.
+struct NotificationsWidget: View {
+    @ObservedObject var droplet: NotificationsDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Notifications")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            switch droplet.availability {
+            case .needsAccessibility:
+                banner("Needs Accessibility",
+                       "macOS has no supported way to read notifications, so this reads "
+                       + "Notification Center's own accessibility tree.") {
+                    Button("Grant Accessibility…") { droplet.requestAccess() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                }
+            case .unsupported:
+                banner("Not available on this macOS",
+                       "Notification Center's layout changed, so there is nothing recognisable to "
+                       + "read. This is expected to happen occasionally.") { EmptyView() }
+            case .unknown:
+                Text("Checking…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+            case .ready:
+                if droplet.items.isEmpty {
+                    Text("Nothing recent.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.45))
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 4) {
+                            ForEach(droplet.items) { item in
+                                row(item)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { droplet.setWatching(true) }
+        .onDisappear { droplet.setWatching(false) }
+    }
+
+    private func banner<Action: View>(
+        _ title: String, _ detail: String, @ViewBuilder action: () -> Action
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.85))
+            Text(detail)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.5))
+                .fixedSize(horizontal: false, vertical: true)
+            action()
+        }
+    }
+
+    private func row(_ item: NotificationsDroplet.Item) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 5) {
+                Image(systemName: "app.badge")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text(item.title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+            }
+            Text(item.body)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.05)))
+    }
+}

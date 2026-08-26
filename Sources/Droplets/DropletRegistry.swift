@@ -23,6 +23,10 @@ enum DropletRegistry {
     @MainActor static let quickActions = QuickActionsDroplet()
     @MainActor static let emoji = EmojiDroplet()
     @MainActor static let reminders = RemindersDroplet()
+    @MainActor static let windows = WindowSnapDroplet()
+    @MainActor static let launcher = LauncherDroplet()
+    @MainActor static let menuBar = MenuBarDroplet()
+    @MainActor static let notifications = NotificationsDroplet()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -43,6 +47,10 @@ enum DropletRegistry {
         quickActions,
         emoji,
         reminders,
+        windows,
+        launcher,
+        menuBar,
+        notifications,
         lockScreen,
     ]
 
