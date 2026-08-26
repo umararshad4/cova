@@ -24,6 +24,13 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>nl</string>
+	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Tyland needs your permission to control and display your playing music.</string>
 	<key>NSAudioCaptureUsageDescription</key>
@@ -38,6 +45,8 @@
 	<string>Tyland shows what is due and lets you add a reminder from the notch.</string>
 	<key>NSRemindersUsageDescription</key>
 	<string>Tyland shows what is due and lets you add a reminder from the notch.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Tyland turns what you say into text, entirely on this Mac.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Tyland shows an indicator when your camera is in use.</string>
 	<key>NSHighResolutionCapable</key>

@@ -101,14 +101,14 @@ struct TimerWidget: View {
     private var controls: some View {
         HStack(spacing: 6) {
             if droplet.engine.phase == .idle {
-                pill("Start", "play.fill") { droplet.startCountdown(droplet.pendingDuration) }
-                pill("Pomodoro", "brain.head.profile") { droplet.startPomodoro() }
+                pill(L("Start"), "play.fill") { droplet.startCountdown(droplet.pendingDuration) }
+                pill(L("Pomodoro"), "brain.head.profile") { droplet.startPomodoro() }
             } else {
-                pill(droplet.engine.phase == .paused ? "Resume" : "Pause",
+                pill(droplet.engine.phase == .paused ? L("Resume") : L("Pause"),
                      droplet.engine.phase == .paused ? "play.fill" : "pause.fill") {
                     droplet.togglePause()
                 }
-                pill("Reset", "arrow.counterclockwise") { droplet.reset() }
+                pill(L("Reset"), "arrow.counterclockwise") { droplet.reset() }
             }
         }
     }
@@ -134,7 +134,7 @@ struct AudioOutputWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Output")
+            Text(L("Output"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
@@ -192,7 +192,7 @@ struct WeatherWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Weather")
+            Text(L("Weather"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)

@@ -209,6 +209,10 @@ struct CompactActivityView: View {
             symbol(kind.symbol, tint: .accentColor)
         case .timer(_, _, let fraction):
             TimerRing(fraction: fraction)
+        case .vpn:
+            symbol("lock.shield.fill", tint: .green)
+        case .agent:
+            symbol("chevron.left.forwardslash.chevron.right", tint: .accentColor)
         }
     }
 
@@ -265,6 +269,20 @@ struct CompactActivityView: View {
                 .monospacedDigit()
                 .foregroundStyle(.orange)
                 .lineLimit(1)
+        case .vpn(_, let since):
+            // Its own clock, ticking once a second, so the island is not repainted for it.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(VPNDroplet.elapsed(since, now: context.date))
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+            }
+        case .agent(let name, let project, let count):
+            Text(count > 1 ? "\(name) +\(count - 1)" : "\(name) · \(project)")
+                .font(.system(size: 10, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 

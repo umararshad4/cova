@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class BluetoothDroplet: Droplet {
     let id = "bluetooth"
-    let title = "Bluetooth devices"
+    let title = L("Bluetooth devices")
     let symbol = "airpodspro"
-    let summary = "Shows a device and its battery when it connects, and a pill when it leaves."
+    let summary = L("Shows a device and its battery when it connects, and a pill when it leaves.")
 
     let enabled = Pref(key: "showBluetooth", path: \Settings.showBluetooth)
     let requiredPermissions: [Permission] = [.bluetooth]

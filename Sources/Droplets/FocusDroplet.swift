@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class FocusDroplet: Droplet {
     let id = "focus"
-    let title = "Focus"
+    let title = L("Focus")
     let symbol = "moon.fill"
-    let summary = "Shows which Focus mode is on."
+    let summary = L("Shows which Focus mode is on.")
 
     let enabled = Pref(key: "showFocus", path: \Settings.showFocus)
     let slots = ["focus"]

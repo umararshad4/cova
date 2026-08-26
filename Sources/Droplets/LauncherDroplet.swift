@@ -8,9 +8,9 @@ import AppKit
 @MainActor
 final class LauncherDroplet: Droplet, ObservableObject {
     let id = "launcher"
-    let title = "Launcher"
+    let title = L("Launcher")
     let symbol = "square.grid.3x3"
-    let summary = "Find and open any app without leaving what you are doing."
+    let summary = L("Find and open any app without leaving what you are doing.")
 
     let enabled = Pref(key: "launcher.enabled", path: \Settings.launcherEnabled)
 

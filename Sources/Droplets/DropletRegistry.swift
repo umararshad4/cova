@@ -27,6 +27,10 @@ enum DropletRegistry {
     @MainActor static let launcher = LauncherDroplet()
     @MainActor static let menuBar = MenuBarDroplet()
     @MainActor static let notifications = NotificationsDroplet()
+    @MainActor static let lyrics = LyricsDroplet()
+    @MainActor static let vpn = VPNDroplet()
+    @MainActor static let agents = AgentProgressDroplet()
+    @MainActor static let transcribe = TranscribeDroplet()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -51,6 +55,10 @@ enum DropletRegistry {
         launcher,
         menuBar,
         notifications,
+        lyrics,
+        vpn,
+        agents,
+        transcribe,
         lockScreen,
     ]
 

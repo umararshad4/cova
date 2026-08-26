@@ -25,6 +25,7 @@ enum DropletPane {
         case "quickActions": QuickActionsSettingsPane(settings: settings)
         case "windows": WindowsSettingsPane(settings: settings)
         case "menuBar": MenuBarSettingsPane(settings: settings)
+        case "lyrics": LyricsSettingsPane()
         case "lockScreen": LockScreenPane(settings: settings)
         default: EmptyView()
         }
@@ -463,6 +464,23 @@ private struct MenuBarSettingsPane: View {
                  + "Accessibility and no private API, which is why it does not break when macOS "
                  + "updates — but it cannot hide anything to the right of Tyland's, or the system "
                  + "items.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct LyricsSettingsPane: View {
+    var body: some View {
+        Section {
+            EmptyView()
+        } footer: {
+            Text("Apple exposes no lyrics API — not for Music, not through the media helper — so "
+                 + "there is no local route to this at all. Lyrics come from LRCLIB, which is "
+                 + "community-contributed and needs no account. What leaves this Mac is the track "
+                 + "title, the artist, the album and the duration; that is not nothing, which is "
+                 + "why this is off until you turn it on. Unsynced lyrics are ignored — a wall of "
+                 + "text in a notch is no use.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

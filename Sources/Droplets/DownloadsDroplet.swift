@@ -7,9 +7,9 @@ import Foundation
 @MainActor
 final class DownloadsDroplet: Droplet {
     let id = "downloads"
-    let title = "Downloads"
+    let title = L("Downloads")
     let symbol = "arrow.down.circle"
-    let summary = "Shows download progress in the island, and chimes when the last one lands."
+    let summary = L("Shows download progress in the island, and chimes when the last one lands.")
 
     let enabled = Pref(key: "showDownloads", path: \Settings.showDownloads)
     let requiredPermissions: [Permission] = [.downloads]

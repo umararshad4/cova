@@ -5,9 +5,9 @@ import Foundation
 @MainActor
 final class AudioOutputDroplet: Droplet, ObservableObject {
     let id = "audioOutput"
-    let title = "Output device"
+    let title = L("Output device")
     let symbol = "airplayaudio"
-    let summary = "Switch speakers, headphones, HomePod or any AirPlay receiver from the island."
+    let summary = L("Switch speakers, headphones, HomePod or any AirPlay receiver from the island.")
 
     let enabled = Pref(key: "audioOutput.enabled", path: \Settings.audioOutputEnabled)
 

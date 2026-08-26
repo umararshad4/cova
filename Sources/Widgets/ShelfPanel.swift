@@ -29,14 +29,14 @@ struct ShelfPanel: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Text(store.items.isEmpty ? "Shelf" : "\(store.items.count) on the shelf")
+            Text(store.items.isEmpty ? L("Shelf") : L("%@ on the shelf", "\(store.items.count)"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
                 .kerning(0.6)
             Spacer(minLength: 0)
             if !store.items.isEmpty {
-                Button("Clear") { store.clear() }
+                Button(L("Clear")) { store.clear() }
                     .buttonStyle(.plain)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.45))
@@ -50,7 +50,7 @@ struct ShelfPanel: View {
             Image(systemName: "tray")
                 .font(.system(size: 17, weight: .light))
                 .foregroundStyle(.white.opacity(0.4))
-            Text("Drop files on the notch")
+            Text(L("Drop files on the notch"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
             Text("Or shake the pointer mid-drag and a basket appears wherever you are.")
@@ -141,20 +141,20 @@ struct ShelfTile: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button(item.pinned ? "Unpin" : "Pin") { store.togglePin(item.id) }
+        Button(item.pinned ? L("Unpin") : L("Pin")) { store.togglePin(item.id) }
         if let url = item.url {
-            Button("Open") { NSWorkspace.shared.open(url) }
-            Button("Reveal in Finder") {
+            Button(L("Open")) { NSWorkspace.shared.open(url) }
+            Button(L("Reveal in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([url])
             }
-            Button("Copy Path") {
+            Button(L("Copy Path")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.path, forType: .string)
             }
-            Button("Share…") { ShelfSharing.share([url]) }
+            Button(L("Share…")) { ShelfSharing.share([url]) }
         }
         Divider()
-        Button("Remove") { store.remove(ids: [item.id]) }
+        Button(L("Remove")) { store.remove(ids: [item.id]) }
     }
 
     private var symbolName: String {

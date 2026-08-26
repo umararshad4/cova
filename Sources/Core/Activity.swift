@@ -30,6 +30,10 @@ enum Activity: Equatable {
     case clipboard(ClipboardKind)
     /// A running countdown or Pomodoro phase. Live — it stays until it finishes or is reset.
     case timer(label: String, display: String, fraction: Double)
+    /// A live VPN session.
+    case vpn(interface: String, since: Date?)
+    /// A coding agent working. `count` is how many are, when more than one.
+    case agent(name: String, project: String, count: Int)
 
     /// Higher wins. A volume nudge interrupts music; music resumes when the nudge expires.
     var priority: Int {
@@ -43,6 +47,8 @@ enum Activity: Equatable {
         // Below music: a timer is ambient, and hiding what is playing for twenty-five minutes to
         // show a number that changes once a second is the wrong trade.
         case .timer: return 24
+        case .vpn: return 18
+        case .agent: return 19
         case .power: return 30
         // Music is the resident view: HUDs and connect events interrupt it, but the ambient
         // indicators below must never hide it.
@@ -62,7 +68,8 @@ enum Activity: Equatable {
         case .device: return 4.0
         case .shelf: return 2.5
         case .clipboard: return 1.4
-        case .nowPlaying, .focus, .recording, .download, .route, .timer: return nil
+        case .nowPlaying, .focus, .recording, .download, .route, .timer, .vpn, .agent:
+            return nil
         }
     }
 
@@ -81,6 +88,8 @@ enum Activity: Equatable {
         case .shelf: return (34, 74)
         case .clipboard: return (34, 66)
         case .timer: return (32, 74)
+        case .vpn: return (32, 70)
+        case .agent: return (32, 86)
         }
     }
 
@@ -103,6 +112,8 @@ enum Activity: Equatable {
         case .shelf: return "shelf"
         case .clipboard: return "clipboard"
         case .timer: return "timer"
+        case .vpn: return "vpn"
+        case .agent: return "agents"
         }
     }
 

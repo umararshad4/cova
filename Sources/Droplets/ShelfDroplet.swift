@@ -4,9 +4,9 @@ import AppKit
 @MainActor
 final class ShelfDroplet: Droplet {
     let id = "shelf"
-    let title = "Shelf"
+    let title = L("Shelf")
     let symbol = "tray.full"
-    let summary = "Park files on the notch and drag them out anywhere. Shake mid-drag for a basket."
+    let summary = L("Park files on the notch and drag them out anywhere. Shake mid-drag for a basket.")
 
     let enabled = Pref(key: "shelf.enabled", path: \Settings.shelfEnabled)
     let killSwitch: FeatureFlags.Feature? = .shelf

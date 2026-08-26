@@ -30,6 +30,14 @@ esac
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+
+# Localisations. Without these in the bundle, `Bundle.main.localizations` is empty and every
+# NSLocalizedString silently returns its key — which is readable English, so the failure is
+# invisible until someone wonders why the Dutch build is in English.
+for lproj in "$ROOT"/Resources/*.lproj; do
+    [ -d "$lproj" ] || continue
+    cp -R "$lproj" "$APP/Contents/Resources/"
+done
 [ -f "$ROOT/Resources/AppIcon.icns" ] && cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 
 # ponytail: plain find over Sources instead of an SPM manifest or .xcodeproj.

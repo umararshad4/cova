@@ -1,0 +1,5 @@
+/* Tyland — base localisation.
+
+   Strings use the English text as their own key, so this file is intentionally almost empty: an
+   untranslated string renders as its key, which is already correct English. Entries below exist
+   only where the key and the display text should differ. */

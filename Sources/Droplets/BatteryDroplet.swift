@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class BatteryDroplet: Droplet {
     let id = "battery"
-    let title = "Battery"
+    let title = L("Battery")
     let symbol = "battery.75"
-    let summary = "Shows charge in the island, and announces plugging in, charging and running low."
+    let summary = L("Shows charge in the island, and announces plugging in, charging and running low.")
 
     let enabled = Pref(key: "showBattery", path: \Settings.showBattery)
     let slots = ["power"]

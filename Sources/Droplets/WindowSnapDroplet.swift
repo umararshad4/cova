@@ -4,9 +4,9 @@ import AppKit
 @MainActor
 final class WindowSnapDroplet: Droplet, ObservableObject {
     let id = "windows"
-    let title = "Window snapping"
+    let title = L("Window snapping")
     let symbol = "macwindow"
-    let summary = "Put the frontmost window in a half, a quarter or the whole screen."
+    let summary = L("Put the frontmost window in a half, a quarter or the whole screen.")
 
     let enabled = Pref(key: "windows.enabled", path: \Settings.windowSnapEnabled)
     /// The only feature in Tyland that needs Accessibility, and the reason that grant is asked for

@@ -50,7 +50,7 @@ struct ClipboardPanel: View {
             .foregroundStyle(.white.opacity(0.8))
 
             if searching {
-                TextField("Search", text: $store.query)
+                TextField(L("Search"), text: $store.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .foregroundStyle(.white)
@@ -63,7 +63,7 @@ struct ClipboardPanel: View {
 
             Spacer(minLength: 0)
 
-            Button("Clear") { store.clear() }
+            Button(L("Clear")) { store.clear() }
                 .buttonStyle(.plain)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.white.opacity(0.45))
@@ -74,7 +74,7 @@ struct ClipboardPanel: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
-                chip(nil, label: "Clipboard", symbol: "clock.arrow.circlepath")
+                chip(nil, label: L("Clipboard"), symbol: "clock.arrow.circlepath")
                 ForEach(settings.clipboardCollections, id: \.self) { name in
                     chip(name, label: name, symbol: nil)
                 }
@@ -110,7 +110,7 @@ struct ClipboardPanel: View {
             Image(systemName: "clock.arrow.circlepath")
                 .font(.system(size: 17, weight: .light))
                 .foregroundStyle(.white.opacity(0.4))
-            Text(store.query.isEmpty ? "Nothing copied yet" : "No matches")
+            Text(store.query.isEmpty ? L("Nothing copied yet") : L("No matches"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
             Text("Copy something and it appears here. Passwords never do.")
@@ -252,7 +252,7 @@ struct ClipboardCard: View {
 
     @ViewBuilder
     private var menu: some View {
-        Button(entry.pinned ? "Unpin" : "Pin") { store.togglePin(entry.id) }
+        Button(entry.pinned ? L("Unpin") : L("Pin")) { store.togglePin(entry.id) }
         if let ocr = entry.ocrText, !ocr.isEmpty {
             Button("Copy recognised text") {
                 NSPasteboard.general.clearContents()
@@ -270,6 +270,6 @@ struct ClipboardCard: View {
             }
         }
         Divider()
-        Button("Remove") { store.remove(entry.id) }
+        Button(L("Remove")) { store.remove(entry.id) }
     }
 }

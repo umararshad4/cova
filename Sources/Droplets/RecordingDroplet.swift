@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class RecordingDroplet: Droplet {
     let id = "recording"
-    let title = "Mic, camera and recording"
+    let title = L("Mic, camera and recording")
     let symbol = "record.circle"
-    let summary = "Lights an indicator when another app is using your microphone, camera or screen."
+    let summary = L("Lights an indicator when another app is using your microphone, camera or screen.")
 
     let enabled = Pref(key: "showRecording", path: \Settings.showRecording)
     let requiredPermissions: [Permission] = [.camera]

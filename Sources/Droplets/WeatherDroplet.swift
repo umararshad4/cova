@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class WeatherDroplet: Droplet, ObservableObject {
     let id = "weather"
-    let title = "Weather"
+    let title = L("Weather")
     let symbol = "cloud.sun"
-    let summary = "Current conditions and today's range. Sends a rounded location to Open-Meteo."
+    let summary = L("Current conditions and today's range. Sends a rounded location to Open-Meteo.")
 
     let enabled = Pref(key: "weather.enabled", path: \Settings.weatherEnabled)
     let requiredPermissions: [Permission] = [.location]

@@ -10,9 +10,9 @@ import AppKit
 @MainActor
 final class EmojiDroplet: Droplet, ObservableObject {
     let id = "emoji"
-    let title = "Emoji"
+    let title = L("Emoji")
     let symbol = "face.smiling"
-    let summary = "Pick an emoji without leaving what you are doing. Recents come first."
+    let summary = L("Pick an emoji without leaving what you are doing. Recents come first.")
 
     let enabled = Pref(key: "emoji.enabled", path: \Settings.emojiEnabled)
 

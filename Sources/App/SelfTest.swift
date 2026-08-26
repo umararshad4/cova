@@ -430,6 +430,7 @@ func runHeadlessSelfTests() {
     runTimerSelfTests()
     runWeatherSelfTests()
     runReminderSelfTests()
+    runP6SelfTests()
 
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
@@ -719,6 +720,8 @@ func runDropletRegistryTests() {
     known.insert(Activity.shelf(count: 1).slot)
     known.insert(Activity.clipboard(.text).slot)
     known.insert(Activity.timer(label: "", display: "", fraction: 0).slot)
+    known.insert(Activity.vpn(interface: "", since: nil).slot)
+    known.insert(Activity.agent(name: "", project: "", count: 1).slot)
     for kind in RecordingKind.allCases { known.insert(Activity.recording(kind).slot) }
     for droplet in all {
         for slot in droplet.slots {
@@ -1353,4 +1356,79 @@ func runReminderSelfTests() {
     precondition(item("late", now.addingTimeInterval(-60)).isOverdue, "a past due date is overdue")
     precondition(!item("soon", now.addingTimeInterval(60)).isOverdue, "a future due date is not")
     precondition(!item("undated", nil).isOverdue, "an undated reminder can never be overdue")
+}
+
+
+/// The P6 data sources: lyrics timing, VPN classification, agent transcripts. All pure.
+@MainActor
+func runP6SelfTests() {
+    // --- LRC parsing ---
+    //
+    // Three timestamp shapes exist in the wild and the fractional part is ambiguous: "50" after a
+    // dot is hundredths, "500" is milliseconds. Reading one as the other drifts every line by half
+    // a second, which is exactly enough to be maddening and not enough to look broken.
+    let lrc = """
+    [ar:Someone]
+    [00:12.50]First line
+    [00:15.000]Second line
+    [01:02]Third line
+    [00:20.75][02:30.75]Repeated chorus
+    """
+    let lines = LRC.parse(lrc)
+    precondition(lines.count == 5, "expected 5 timed lines, got \(lines.count)")
+    precondition(lines[0].time == 12.5, "two fractional digits are hundredths, got \(lines[0].time)")
+    precondition(lines[1].time == 15.0, "three fractional digits are milliseconds")
+    precondition(lines.contains { $0.time == 62 }, "a timestamp with no fraction must parse")
+    precondition(lines.filter { $0.text == "Repeated chorus" }.count == 2,
+                 "a line with two timestamps must appear at both times")
+    precondition(!lines.contains { $0.text.contains("ar:") },
+                 "a metadata tag must never be treated as a lyric")
+    precondition(lines.map(\.time) == lines.map(\.time).sorted(), "lines must come back in order")
+
+    // --- Which line is showing ---
+    precondition(LRC.index(at: 0, in: lines) == nil, "before the first line, nothing is showing")
+    precondition(LRC.index(at: 12.5, in: lines) == 0, "the first line shows exactly on its stamp")
+    precondition(LRC.index(at: 14.9, in: lines) == 0, "a line holds until the next one starts")
+    precondition(LRC.index(at: 9_999, in: lines) == lines.count - 1,
+                 "past the end, the last line holds rather than vanishing")
+    precondition(LRC.index(at: 5, in: []) == nil, "an empty lyric set must not crash the lookup")
+
+    // --- Unsynced lyrics are ignored ---
+    let plainOnly = Data(#"{"plainLyrics":"words words words","syncedLyrics":""}"#.utf8)
+    precondition(LyricsService.parse(plainOnly).isEmpty,
+                 "unsynced lyrics must be ignored — a wall of text in a notch is no use")
+    precondition(LyricsService.parse(Data("junk".utf8)).isEmpty, "junk must parse to nothing")
+
+    // --- VPN classification ---
+    //
+    // macOS keeps several utun interfaces up at all times for its own services, so the existence of
+    // one is not a VPN. What makes it one is carrying the default route — but the *name* test still
+    // has to be right, and it is the half that can be tested without a VPN to hand.
+    precondition(VPNDroplet.isTunnel("utun4"), "utun is a tunnel")
+    precondition(VPNDroplet.isTunnel("ppp0"), "ppp is a tunnel")
+    precondition(VPNDroplet.isTunnel("wg0"), "wireguard is a tunnel")
+    precondition(!VPNDroplet.isTunnel("en0"), "ethernet is not a tunnel")
+    precondition(!VPNDroplet.isTunnel("awdl0"), "AirDrop's interface is not a VPN")
+    precondition(!VPNDroplet.isTunnel("bridge0"), "a bridge is not a tunnel")
+
+    // --- Session timer ---
+    let start = Date()
+    precondition(VPNDroplet.elapsed(start, now: start.addingTimeInterval(5)) == "0m 05s",
+                 "the first minute must read seconds, not 0m")
+    precondition(VPNDroplet.elapsed(start, now: start.addingTimeInterval(3_845)) == "1h 04m",
+                 "past an hour must read hours and minutes")
+    precondition(VPNDroplet.elapsed(nil, now: start) == "—", "no start time must read as unknown")
+    precondition(VPNDroplet.elapsed(start, now: start.addingTimeInterval(-10)) == "0m 00s",
+                 "a clock that went backwards must clamp, not show a negative session")
+
+    // --- Agent project names ---
+    precondition(AgentProgressDroplet.prettyProject("-Users-me-Work-tyland") == "tyland",
+                 "an encoded project path must read as the project")
+    precondition(AgentProgressDroplet.prettyProject("plain") == "plain",
+                 "an unencoded name must be left alone")
+
+    // --- Scanning a directory that is not there must be quiet, not fatal ---
+    precondition(AgentProgressDroplet.scan(
+        roots: [("Nobody", "/nonexistent/path/for/self-test")], now: Date()
+    ).isEmpty, "a missing agent directory must simply be skipped")
 }

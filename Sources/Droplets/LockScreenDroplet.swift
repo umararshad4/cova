@@ -8,9 +8,9 @@ import Foundation
 @MainActor
 final class LockScreenDroplet: Droplet {
     let id = "lockScreen"
-    let title = "Lock screen"
+    let title = L("Lock screen")
     let symbol = "lock.display"
-    let summary = "Shows what is playing on the login window. Experimental — uses private APIs."
+    let summary = L("Shows what is playing on the login window. Experimental — uses private APIs.")
 
     let enabled = Pref(key: "lockScreenEnabled", path: \Settings.lockScreenEnabled)
     let isPro = true

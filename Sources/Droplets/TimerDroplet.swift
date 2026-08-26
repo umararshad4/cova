@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class TimerDroplet: Droplet, ObservableObject {
     let id = "timer"
-    let title = "Timer"
+    let title = L("Timer")
     let symbol = "timer"
-    let summary = "A countdown or a Pomodoro cycle, counting down beside the notch."
+    let summary = L("A countdown or a Pomodoro cycle, counting down beside the notch.")
 
     let enabled = Pref(key: "timer.enabled", path: \Settings.timerEnabled)
     let slots = ["timer"]

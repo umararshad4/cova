@@ -4,9 +4,9 @@ import AppKit
 @MainActor
 final class QuickActionsDroplet: Droplet, ObservableObject {
     let id = "quickActions"
-    let title = "Quick actions"
+    let title = L("Quick actions")
     let symbol = "square.grid.2x2"
-    let summary = "A row of apps, files or links, one click from the island."
+    let summary = L("A row of apps, files or links, one click from the island.")
 
     let enabled = Pref(key: "quickActions.enabled", path: \Settings.quickActionsEnabled)
 

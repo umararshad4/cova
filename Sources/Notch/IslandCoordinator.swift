@@ -98,12 +98,12 @@ final class IslandCoordinator: ObservableObject {
 
         var title: String {
             switch self {
-            case .auto: return "Now"
-            case .home: return "Widgets"
-            case .tray: return "Shelf"
-            case .clipboard: return "Clipboard"
-            case .apps: return "Launcher"
-            case .windows: return "Windows"
+            case .auto: return L("Now")
+            case .home: return L("Widgets")
+            case .tray: return L("Shelf")
+            case .clipboard: return L("Clipboard")
+            case .apps: return L("Launcher")
+            case .windows: return L("Windows")
             }
         }
     }

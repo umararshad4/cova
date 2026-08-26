@@ -7,7 +7,7 @@ struct NotesWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Scratch pad")
+            Text(L("Scratch pad"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
@@ -36,7 +36,7 @@ struct QuickActionsWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Quick actions")
+            Text(L("Quick actions"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
@@ -156,14 +156,14 @@ struct RemindersWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Reminders")
+            Text(L("Reminders"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
                 .kerning(0.6)
 
             if droplet.items.isEmpty {
-                Text("Nothing due.")
+                Text(L("Nothing due."))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.45))
             } else {
@@ -277,7 +277,7 @@ struct NotificationsWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Notifications")
+            Text(L("Notifications"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)
@@ -303,7 +303,7 @@ struct NotificationsWidget: View {
                     .foregroundStyle(.white.opacity(0.45))
             case .ready:
                 if droplet.items.isEmpty {
-                    Text("Nothing recent.")
+                    Text(L("Nothing recent."))
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.45))
                 } else {
@@ -357,5 +357,188 @@ struct NotificationsWidget: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(6)
         .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.05)))
+    }
+}
+
+/// The line playing now, with the next one dimmed underneath.
+struct LyricsWidget: View {
+    @ObservedObject var droplet: LyricsDroplet
+    @ObservedObject var coordinator: IslandCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L("Lyrics"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            if droplet.lines.isEmpty {
+                Text(coordinator.media?.hasTrack == true
+                     ? "No timed lyrics for this track."
+                     : "Nothing playing.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+            } else {
+                // Driven by the same clock as the scrubber, and paused when nothing is playing so
+                // a stopped track does not keep a 60 Hz timeline alive.
+                TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 0.1,
+                                        paused: coordinator.media?.isPlaying != true)) { _ in
+                    let position = coordinator.media?.liveElapsed ?? 0
+                    let shown = droplet.current(at: position)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(shown?.now.isEmpty == false ? shown!.now : "♪")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let next = shown?.next {
+                            Text(next)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(0.42))
+                                .lineLimit(1)
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.2), value: shown?.now)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// VPN state and how long the session has been up.
+struct VPNWidget: View {
+    @ObservedObject var droplet: VPNDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("VPN"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            HStack(spacing: 6) {
+                Image(systemName: droplet.status.connected ? "lock.shield.fill" : "lock.open")
+                    .font(.system(size: 13))
+                    .foregroundStyle(droplet.status.connected ? .green : .white.opacity(0.4))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(droplet.status.connected ? "Connected" : "Not connected")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                    if droplet.status.connected {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(VPNDroplet.elapsed(droplet.status.since, now: context.date))
+                                .font(.system(size: 10).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(droplet.status.interface.map { "Tunnel on \($0)" } ?? "No tunnel carrying the default route")
+    }
+}
+
+/// Which coding agents are working, and where.
+struct AgentsWidget: View {
+    @ObservedObject var droplet: AgentProgressDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("Agents"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            if droplet.sessions.isEmpty {
+                Text(L("Nothing running."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+            } else {
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(droplet.sessions.prefix(3)) { session in
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(session.isActive(now: context.date)
+                                          ? Color.green : Color.white.opacity(0.25))
+                                    .frame(width: 6, height: 6)
+                                Text(session.agent)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                Text(session.project)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(.white.opacity(0.5))
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Push to talk; the text lands on the clipboard.
+struct TranscribeWidget: View {
+    @ObservedObject var droplet: TranscribeDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(L("Dictation"))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            switch droplet.phase {
+            case .denied:
+                Text("Speech recognition was declined. Settings › Privacy has the switch.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize(horizontal: false, vertical: true)
+            case .unavailableOffline:
+                Text("This language has no on-device model, and Tyland will not send your voice to "
+                     + "a server instead.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize(horizontal: false, vertical: true)
+            case .failed(let reason):
+                Text(reason)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange.opacity(0.9))
+                    .lineLimit(2)
+            case .idle, .listening:
+                Button { droplet.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: droplet.phase == .listening ? "stop.fill" : "mic.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(droplet.phase == .listening ? L("Stop") : L("Dictate"))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(droplet.phase == .listening
+                                               ? Color.red.opacity(0.25) : .white.opacity(0.1)))
+                    .foregroundStyle(droplet.phase == .listening ? .red : .white.opacity(0.85))
+                }
+                .buttonStyle(.plain)
+
+                if !droplet.transcript.isEmpty {
+                    Text(droplet.transcript)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

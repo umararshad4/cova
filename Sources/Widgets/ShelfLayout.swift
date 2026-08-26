@@ -50,6 +50,14 @@ struct ShelfWidget: Identifiable, Equatable {
                     requires: "reminders", defaultSpan: .small),
         ShelfWidget(id: "notifications", title: "Notifications", symbol: "bell.badge",
                     requires: "notifications", defaultSpan: .wide),
+        ShelfWidget(id: "lyrics", title: "Lyrics", symbol: "quote.bubble",
+                    requires: "lyrics", defaultSpan: .wide),
+        ShelfWidget(id: "vpn", title: "VPN", symbol: "lock.shield",
+                    requires: "vpn", defaultSpan: .small),
+        ShelfWidget(id: "agents", title: "Coding agents", symbol: "chevron.left.forwardslash.chevron.right",
+                    requires: "agents", defaultSpan: .small),
+        ShelfWidget(id: "transcribe", title: "Dictation", symbol: "waveform.badge.mic",
+                    requires: "transcribe", defaultSpan: .small),
     ]
 
     static func named(_ id: String) -> ShelfWidget? { catalog.first { $0.id == id } }

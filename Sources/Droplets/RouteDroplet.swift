@@ -8,9 +8,9 @@ import MapKit
 @MainActor
 final class RouteDroplet: Droplet {
     let id = "routes"
-    let title = "Leave-in time"
+    let title = L("Leave-in time")
     let symbol = "car.fill"
-    let summary = "Works out when to leave for the next event that has a location."
+    let summary = L("Works out when to leave for the next event that has a location.")
 
     let enabled = Pref(key: "showRoute", path: \Settings.showRoute)
     let isPro = true

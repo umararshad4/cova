@@ -101,6 +101,19 @@ final class Settings: ObservableObject {
     /// The Home grid, as JSON. One key rather than a pile, because the shape is a list.
     @Stored("island.homeLayout") var shelfHomeLayout = ""
 
+    // MARK: - Dictation
+
+    @Stored("transcribe.enabled") var transcribeEnabled = false
+
+    // MARK: - VPN and agents
+
+    @Stored("vpn.enabled") var vpnEnabled = false
+    @Stored("agents.enabled") var agentsEnabled = false
+
+    // MARK: - Lyrics
+
+    @Stored("lyrics.enabled") var lyricsEnabled = false
+
     // MARK: - Notifications
 
     @Stored("notifications.enabled") var notificationsEnabled = false

@@ -150,7 +150,7 @@ struct EmptyPanel: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 17, weight: .light))
                 .foregroundStyle(.white.opacity(0.4))
-            Text("Nothing playing")
+            Text(L("Nothing playing"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
             Text("Two fingers on the notch: swipe down to open, up to close,\nleft and right to change track.")

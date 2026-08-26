@@ -7,9 +7,9 @@ import Foundation
 @MainActor
 final class NotesDroplet: Droplet, ObservableObject {
     let id = "notes"
-    let title = "Scratch pad"
+    let title = L("Scratch pad")
     let symbol = "note.text"
-    let summary = "One note, always where you left it. For the things that live for ninety seconds."
+    let summary = L("One note, always where you left it. For the things that live for ninety seconds.")
 
     let enabled = Pref(key: "notes.enabled", path: \Settings.notesEnabled)
 

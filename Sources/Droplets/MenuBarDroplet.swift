@@ -18,9 +18,9 @@ import AppKit
 @MainActor
 final class MenuBarDroplet: Droplet, ObservableObject {
     let id = "menuBar"
-    let title = "Menu bar"
+    let title = L("Menu bar")
     let symbol = "menubar.rectangle"
-    let summary = "Tuck away the menu bar items to the left of Tyland's, and bring them back."
+    let summary = L("Tuck away the menu bar items to the left of Tyland's, and bring them back.")
 
     let enabled = Pref(key: "menuBar.enabled", path: \Settings.menuBarEnabled)
 

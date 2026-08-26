@@ -8,9 +8,9 @@ import Foundation
 @MainActor
 final class MediaDroplet: Droplet {
     let id = "media"
-    let title = "Now Playing"
+    let title = L("Now Playing")
     let symbol = "music.note"
-    let summary = "Artwork, title, a scrubber and transport controls for whatever is playing."
+    let summary = L("Artwork, title, a scrubber and transport controls for whatever is playing.")
 
     let enabled = Pref(key: "showNowPlaying", path: \Settings.showNowPlaying)
     let killSwitch: FeatureFlags.Feature? = .mediaHelper

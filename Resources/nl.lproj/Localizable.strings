@@ -1,0 +1,75 @@
+/* Tyland — Nederlands.
+
+   Only the strings that have actually been translated appear here. Anything missing falls back to
+   English rather than to a blank or a symbolic key, which is why this file can grow one line at a
+   time instead of having to be complete before it is useful. */
+
+/* Droplet names */
+"Now Playing" = "Speelt nu";
+"Live waveform" = "Live golfvorm";
+"Battery" = "Batterij";
+"Bluetooth devices" = "Bluetooth-apparaten";
+"Focus" = "Focus";
+"Mic, camera and recording" = "Microfoon, camera en opname";
+"Downloads" = "Downloads";
+"Calendar" = "Agenda";
+"Leave-in time" = "Vertrektijd";
+"Shelf" = "Plank";
+"Clipboard" = "Klembord";
+"Timer" = "Timer";
+"Output device" = "Uitvoerapparaat";
+"Weather" = "Weer";
+"Scratch pad" = "Kladblok";
+"Quick actions" = "Snelle acties";
+"Emoji" = "Emoji";
+"Reminders" = "Herinneringen";
+"Window snapping" = "Vensters schikken";
+"Launcher" = "Starter";
+"Menu bar" = "Menubalk";
+"Notifications" = "Meldingen";
+"Lyrics" = "Songteksten";
+"VPN" = "VPN";
+"Coding agents" = "Codeeragents";
+"Dictation" = "Dicteren";
+"Lock screen" = "Vergrendelscherm";
+
+/* Panes */
+"Now" = "Nu";
+"Widgets" = "Widgets";
+"Windows" = "Vensters";
+
+/* Common actions */
+"Clear" = "Wissen";
+"Remove" = "Verwijderen";
+"Open" = "Openen";
+"Reveal in Finder" = "Toon in Finder";
+"Copy Path" = "Kopieer pad";
+"Share…" = "Deel…";
+"Pin" = "Vastzetten";
+"Unpin" = "Losmaken";
+"Start" = "Starten";
+"Pause" = "Pauzeren";
+"Resume" = "Hervatten";
+"Reset" = "Herstellen";
+"Dictate" = "Dicteren";
+"Stop" = "Stoppen";
+
+/* Empty states */
+"Nothing playing" = "Niets aan het afspelen";
+"Nothing scheduled" = "Niets gepland";
+"No downloads" = "Geen downloads";
+"Nothing due." = "Niets te doen.";
+"Nothing recent." = "Niets recents.";
+"Nothing running." = "Niets actief.";
+"Nothing copied yet" = "Nog niets gekopieerd";
+"No matches" = "Geen resultaten";
+"Drop files on the notch" = "Sleep bestanden op de notch";
+"No widgets yet" = "Nog geen widgets";
+
+/* Formats. The argument is a count; Dutch keeps the same order here, but the format string is
+   what gets translated, so a language that needs a different one can use %1$@. */
+"%@ on the shelf" = "%@ op de plank";
+"Search" = "Zoeken";
+"Pomodoro" = "Pomodoro";
+"Output" = "Uitvoer";
+"Agents" = "Agents";

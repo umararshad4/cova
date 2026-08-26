@@ -7,9 +7,9 @@ import Foundation
 @MainActor
 final class WaveformDroplet: Droplet {
     let id = "waveform"
-    let title = "Live waveform"
+    let title = L("Live waveform")
     let symbol = "waveform"
-    let summary = "Draws what is actually coming out of the speakers, not a canned animation."
+    let summary = L("Draws what is actually coming out of the speakers, not a canned animation.")
 
     let enabled = Pref(key: "showWaveform", path: \Settings.showWaveform)
     let isPro = true

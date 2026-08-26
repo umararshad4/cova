@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class RemindersDroplet: Droplet, ObservableObject {
     let id = "reminders"
-    let title = "Reminders"
+    let title = L("Reminders")
     let symbol = "checklist"
-    let summary = "What is due, and a box to add one in plain English. Syncs with Apple Reminders."
+    let summary = L("What is due, and a box to add one in plain English. Syncs with Apple Reminders.")
 
     let enabled = Pref(key: "reminders.enabled", path: \Settings.remindersEnabled)
     let requiredPermissions: [Permission] = [.reminders]

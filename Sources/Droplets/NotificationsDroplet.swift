@@ -20,9 +20,9 @@ import ApplicationServices
 @MainActor
 final class NotificationsDroplet: Droplet, ObservableObject {
     let id = "notifications"
-    let title = "Notifications"
+    let title = L("Notifications")
     let symbol = "bell.badge"
-    let summary = "Recent notifications, kept in the shelf. Experimental — no supported API exists."
+    let summary = L("Recent notifications, kept in the shelf. Experimental — no supported API exists.")
 
     let enabled = Pref(key: "notifications.enabled", path: \Settings.notificationsEnabled)
     let killSwitch: FeatureFlags.Feature? = .notifications

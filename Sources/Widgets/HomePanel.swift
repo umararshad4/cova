@@ -82,7 +82,7 @@ struct HomePanel: View {
             Image(systemName: "square.grid.2x2")
                 .font(.system(size: 17, weight: .light))
                 .foregroundStyle(.white.opacity(0.4))
-            Text("No widgets yet")
+            Text(L("No widgets yet"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.75))
             Button("Choose widgets") { beginEditing() }
@@ -240,12 +240,12 @@ struct ShelfWidgetContent: View {
             if let media = coordinator.media, media.hasTrack {
                 NowPlayingPanel(coordinator: coordinator)
             } else {
-                placeholder("Nothing playing", "music.note")
+                placeholder(L("Nothing playing"), "music.note")
             }
         case "calendar":
             VStack(spacing: 5) {
                 if coordinator.events.isEmpty {
-                    placeholder("Nothing scheduled", "calendar")
+                    placeholder(L("Nothing scheduled"), "calendar")
                 } else {
                     CalendarPanel(events: coordinator.events)
                 }
@@ -257,7 +257,7 @@ struct ShelfWidgetContent: View {
             if let download = coordinator.download, download.count > 0 {
                 DownloadsPanel(progress: download)
             } else {
-                placeholder("No downloads", "arrow.down.circle")
+                placeholder(L("No downloads"), "arrow.down.circle")
             }
         case "device":
             if let device = coordinator.device, device.hasDetailedBattery {
@@ -283,6 +283,14 @@ struct ShelfWidgetContent: View {
             RemindersWidget(droplet: DropletRegistry.reminders)
         case "notifications":
             NotificationsWidget(droplet: DropletRegistry.notifications)
+        case "lyrics":
+            LyricsWidget(droplet: DropletRegistry.lyrics, coordinator: coordinator)
+        case "vpn":
+            VPNWidget(droplet: DropletRegistry.vpn)
+        case "agents":
+            AgentsWidget(droplet: DropletRegistry.agents)
+        case "transcribe":
+            TranscribeWidget(droplet: DropletRegistry.transcribe)
         default:
             placeholder("Unknown widget", "questionmark")
         }
@@ -308,7 +316,7 @@ struct BatteryWidget: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Battery")
+            Text(L("Battery"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.5))
                 .textCase(.uppercase)

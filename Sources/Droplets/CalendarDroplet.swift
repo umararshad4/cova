@@ -4,9 +4,9 @@ import Foundation
 @MainActor
 final class CalendarDroplet: Droplet {
     let id = "calendar"
-    let title = "Calendar"
+    let title = L("Calendar")
     let symbol = "calendar"
-    let summary = "Shows what is next beside the notch, and a month grid when the island is open."
+    let summary = L("Shows what is next beside the notch, and a month grid when the island is open.")
 
     let enabled = Pref(key: "showCalendar", path: \Settings.showCalendar)
     let isPro = true

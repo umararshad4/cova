@@ -119,6 +119,14 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Weather | Open-Meteo. **Off by default** — the only thing here that leaves this Mac |
 | Reminders | Apple's reminders, plus "Call Sam tomorrow at 3" |
 | Plain-English events | The date comes *out* of the title rather than being repeated in it |
+| Launcher | Every app, subsequence search — "ma" finds Mail before Activity Monitor |
+| Window snapping | Halves, quarters, fill. The one feature that needs Accessibility |
+| Menu bar | Tucks away the items to the left of Tyland's |
+| Notifications | Experimental — no supported API exists, see below |
+| Lyrics | Timed, from LRCLIB. **Off by default** |
+| Dictation | On-device only; refuses to fall back to the network |
+| VPN · Agents | A live tunnel, and what Claude Code / Codex / Cursor are doing |
+| Languages | English and Dutch, falling back to English string by string |
 | Scratch pad, quick actions, emoji | The small stuff a notch is actually good for |
 | Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
 | Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
@@ -243,6 +251,61 @@ never fired — all silently, with no error anywhere.
 
 The tell: a detached-task canary logged while a MainActor canary did not. If MainActor tasks stop
 running, something is occupying the actor — sample the process and look for `mach_msg`.
+
+## Three features sit at the edge of what macOS allows
+
+Each is explicit about which edge, in the file and in its settings pane, because the alternative is
+a feature that quietly stops working and a user who assumes it never did.
+
+**Notification mirroring has no supported API.** Two routes exist. The notification store at
+`~/Library/Group Containers/group.com.apple.usernoted/db2/db` is behind Full Disk Access on current
+macOS — a far larger ask than anything else here, for one widget. So this reads Notification
+Center's accessibility tree instead, which needs the grant window snapping already asks for and
+breaks whenever Apple rearranges that view. It therefore degrades to **"unavailable" rather than to
+an empty list**, because an empty list is a lie; it carries a `FeatureFlags` kill switch; the tree
+walk is depth- and count-bounded, because it is walking an app we do not control; and it only reads
+while its pane is on screen.
+
+**The menu bar manager uses no private API and no Accessibility**, because there is no way to hide
+another app's status item and no point pretending otherwise. What works is the trick every menu bar
+manager uses: add a second status item of your own and let it grow. The bar lays out right to left,
+so a wide item pushes everything to its left off the screen. Consequences, stated in the pane rather
+than discovered: it hides the items to the *left* of Tyland's (⌘-drag to choose which those are),
+and it cannot touch the system items.
+
+**Window snapping is the only feature that needs Accessibility.** The interesting part is the
+coordinate conversion: AX is top-left origin, `NSScreen` is bottom-left, and the pivot must be the
+*primary* screen's height. Using the window's own screen puts every window on a secondary display
+off by the difference in heights — the classic bug in every window manager. Size is set, then
+position, then size again, because some apps refuse the first resize until the position is legal.
+
+## Lyrics and dictation
+
+**Lyrics** are the second and last thing that talks to a server. Apple exposes no lyrics API — not
+for Music, not through MediaRemote — so there is no local route at all. LRCLIB is community-
+contributed and needs no key. What leaves the Mac is a title, artist, album and duration; the
+settings pane says so. Unsynced lyrics are ignored, because a wall of text in a notch is no use.
+Misses are cached as well as hits, so shuffle does not re-ask for every track without lyrics.
+
+**Dictation sets `requiresOnDeviceRecognition`**, and not as a nicety: without it `SFSpeechRecognizer`
+ships audio to Apple's servers, which would make it the third thing leaving the Mac and the one
+carrying the user's voice. If a locale has no on-device model it says so rather than silently
+falling back to the network.
+
+## Languages
+
+Strings use the English text as their own key — Apple's `genstrings` convention. An untranslated
+string falls back to readable English automatically, so adding a language never leaves blanks or
+`settings.pane.title` on screen, and a `.strings` file only holds the lines somebody has actually
+translated. `build.sh` copies every `Resources/*.lproj` into the bundle; without that,
+`Bundle.main.localizations` is empty and every lookup silently returns its key — which is correct
+English, so the failure is invisible.
+
+English and Dutch ship today. A new language is one file and no code:
+
+```bash
+cp -R Resources/en.lproj Resources/de.lproj   # then translate, one line at a time
+```
 
 ## Weather is the only thing that leaves this Mac
 
@@ -463,6 +526,10 @@ Sources/Core/       activity model, media state, settings, heartbeat, private sy
 Sources/Droplets/   the Droplet protocol, the registry, and one file per feature
 Sources/Notch/      panel, geometry, shape, coordinator, island view, drop zone, basket
 Sources/Shelf/      shelf store, drag detection, shake detector, thumbnails
+Sources/Clipboard/  history, OCR, pasting
+Sources/Lyrics/     LRC parsing, LRCLIB
+Sources/Timers/     countdown and Pomodoro engine
+Sources/Windows/    Accessibility window manager
 Sources/Services/   audio, brightness, battery, media (+ applescript fallback), tap, calendar,
                     gestures, bluetooth, activities, downloads, routes, sound
 Sources/Settings/   the settings sidebar and one pane per droplet

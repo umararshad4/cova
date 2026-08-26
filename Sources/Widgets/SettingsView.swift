@@ -232,6 +232,19 @@ struct SettingsView: View {
             }
 
             Section {
+                LabeledContent("Language") {
+                    Text(Localization.displayName(Localization.active))
+                        .foregroundStyle(.secondary)
+                }
+                Text("Tyland follows your system language. Available here: "
+                     + Localization.available.map(Localization.displayName).joined(separator: ", ")
+                     + ". Anything not yet translated falls back to English rather than to a blank, "
+                     + "so a language file can grow one line at a time.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 LabeledContent("Version") {
                     Text("\(App.version) (\(App.build))")
                         .monospacedDigit()

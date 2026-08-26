@@ -4,9 +4,9 @@ import AppKit
 @MainActor
 final class ClipboardDroplet: Droplet {
     let id = "clipboard"
-    let title = "Clipboard"
+    let title = L("Clipboard")
     let symbol = "clock.arrow.circlepath"
-    let summary = "Keeps what you copy, searchable — including text recognised inside images."
+    let summary = L("Keeps what you copy, searchable — including text recognised inside images.")
 
     let enabled = Pref(key: "clipboard.enabled", path: \Settings.clipboardEnabled)
     let slots = ["clipboard"]
