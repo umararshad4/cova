@@ -26,6 +26,8 @@ enum Activity: Equatable {
     case route(RouteEstimate)
     /// Confirms a drop landed. Transient: the shelf itself is a pane, not an activity.
     case shelf(count: Int)
+    /// Optional acknowledgement of a copy. Off by default — a toast on every ⌘C is noise.
+    case clipboard(ClipboardKind)
 
     /// Higher wins. A volume nudge interrupts music; music resumes when the nudge expires.
     var priority: Int {
@@ -35,6 +37,7 @@ enum Activity: Equatable {
         // Above music and below a device connect: a drop must be acknowledged over whatever is
         // playing, but plugging in headphones mid-drop is the more urgent of the two.
         case .shelf: return 34
+        case .clipboard: return 32
         case .power: return 30
         // Music is the resident view: HUDs and connect events interrupt it, but the ambient
         // indicators below must never hide it.
@@ -53,6 +56,7 @@ enum Activity: Equatable {
         case .power: return 3.0
         case .device: return 4.0
         case .shelf: return 2.5
+        case .clipboard: return 1.4
         case .nowPlaying, .focus, .recording, .download, .route: return nil
         }
     }
@@ -70,6 +74,7 @@ enum Activity: Equatable {
         case .download(let progress): return (34, progress.fraction == nil ? 68 : 50)
         case .route: return (32, 78)
         case .shelf: return (34, 74)
+        case .clipboard: return (34, 66)
         }
     }
 
@@ -90,6 +95,7 @@ enum Activity: Equatable {
         case .download: return "download"
         case .route: return "route"
         case .shelf: return "shelf"
+        case .clipboard: return "clipboard"
         }
     }
 

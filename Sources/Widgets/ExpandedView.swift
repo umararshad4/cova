@@ -15,6 +15,7 @@ struct ExpandedView: View {
         case downloads
         case empty
         case tray
+        case clipboard
     }
 
     /// An explicitly chosen pane wins outright; `.auto` keeps the historic behaviour of showing
@@ -22,6 +23,7 @@ struct ExpandedView: View {
     private var content: Content {
         switch coordinator.expandedPane {
         case .tray: return .tray
+        case .clipboard: return .clipboard
         case .auto: break
         }
         if let media = coordinator.media, media.hasTrack { return .nowPlaying }
@@ -47,6 +49,8 @@ struct ExpandedView: View {
                     EmptyPanel()
                 case .tray:
                     ShelfPanel(store: coordinator.shelf)
+                case .clipboard:
+                    ClipboardPanel(store: coordinator.clipboard)
                 }
             }
             .padding(.horizontal, 16)

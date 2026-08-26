@@ -205,6 +205,8 @@ struct CompactActivityView: View {
             symbol("car.fill", tint: estimate.isUrgent ? .orange : .white)
         case .shelf:
             symbol("tray.and.arrow.down.fill", tint: .accentColor)
+        case .clipboard(let kind):
+            symbol(kind.symbol, tint: .accentColor)
         }
     }
 
@@ -250,6 +252,10 @@ struct CompactActivityView: View {
             Text(count == 1 ? "1 file" : "\(count) files")
                 .font(.system(size: 10, weight: .semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+        case .clipboard:
+            Text("Copied")
+                .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
         }
     }

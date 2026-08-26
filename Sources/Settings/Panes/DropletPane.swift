@@ -19,6 +19,7 @@ enum DropletPane {
         case "routes": RoutePane(settings: settings)
         case "downloads": DownloadsPane(settings: settings)
         case "shelf": ShelfSettingsPane(settings: settings)
+        case "clipboard": ClipboardSettingsPane(settings: settings)
         case "lockScreen": LockScreenPane(settings: settings)
         default: EmptyView()
         }
@@ -206,6 +207,120 @@ private struct ShelfSettingsPane: View {
                  + "rubber-band selecting can never trigger it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ClipboardSettingsPane: View {
+    @ObservedObject var settings: Settings
+    @State private var newCollection = ""
+
+    var body: some View {
+        Section {
+            StepperRow(title: "Keep at most", value: $settings.clipboardMaxItems,
+                       range: 10...1000, step: 10, suffix: " entries")
+            StepperRow(title: "Disk limit", value: $settings.clipboardMaxMegabytes,
+                       range: 10...2000, step: 10, suffix: " MB")
+            StepperRow(title: "Forget after", value: $settings.clipboardRetentionDays,
+                       range: 0...365, step: 1, suffix: settings.clipboardRetentionDays == 0
+                           ? " days (never)" : " days")
+            Toggle("Flash a pill on every copy", isOn: $settings.clipboardHUDOnCopy)
+        } footer: {
+            Text("Pinned entries are never removed, by either cap or by Clear.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section {
+            Toggle("Read text out of copied images", isOn: $settings.ocrEnabled)
+        } header: {
+            Text("Text recognition")
+        } footer: {
+            Text("Uses Apple's Vision framework, entirely on this Mac. Nothing is uploaded, and "
+                 + "recognised text is searchable alongside everything else. Skipped for very "
+                 + "large images and in Low Power Mode.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section {
+            Toggle("Paste directly when I pick an entry", isOn: $settings.clipboardPasteDirectly)
+            if settings.clipboardPasteDirectly, !Paster.canPasteDirectly {
+                Label("Needs Accessibility. Without it, picking an entry copies it instead.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                Button("Grant Accessibility…") { Paster.requestAccessibility() }
+            }
+        } header: {
+            Text("Pasting")
+        } footer: {
+            Text("Off by default, and the default is genuinely fine: the island never takes focus "
+                 + "from your app, so ⌘V lands where you expect. Pressing ⌘V for you means "
+                 + "synthesising a key event, which is the one thing in Tyland that needs "
+                 + "Accessibility.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("Collections") {
+            ForEach(settings.clipboardCollections, id: \.self) { name in
+                HStack {
+                    Circle()
+                        .fill(ClipboardCollection.color(for: name))
+                        .frame(width: 8, height: 8)
+                    Text(name)
+                    Spacer()
+                    Button("Remove") {
+                        settings.clipboardCollections.removeAll { $0 == name }
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            HStack {
+                TextField("New collection", text: $newCollection)
+                Button("Add") {
+                    let name = newCollection.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty, !settings.clipboardCollections.contains(name) else { return }
+                    settings.clipboardCollections.append(name)
+                    newCollection = ""
+                }
+                .disabled(newCollection.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+
+        Section("Never record") {
+            ForEach(settings.clipboardExcludedApps, id: \.self) { bundleID in
+                HStack {
+                    Text(bundleID).font(.system(.caption, design: .monospaced))
+                    Spacer()
+                    Button("Remove") {
+                        settings.clipboardExcludedApps.removeAll { $0 == bundleID }
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            Button("Add app…") { addExcludedApp() }
+            Text("Password managers are skipped already — they mark their own clipboard as "
+                 + "concealed and Tyland honours that. This is for anything else.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func addExcludedApp() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Exclude"
+        panel.message = "Choose an app whose copies should never be recorded."
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
+                  !settings.clipboardExcludedApps.contains(id) else { continue }
+            settings.clipboardExcludedApps.append(id)
         }
     }
 }

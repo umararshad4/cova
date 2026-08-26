@@ -80,6 +80,7 @@ final class IslandCoordinator: ObservableObject {
     enum Pane: String, CaseIterable {
         case auto
         case tray
+        case clipboard
     }
 
     /// The `.auto` size, unchanged, and still what `SelfTest` measures the collapsed island against.
@@ -93,6 +94,7 @@ final class IslandCoordinator: ObservableObject {
         switch pane {
         case .auto: return expandedSize
         case .tray: return CGSize(width: 380, height: 172)
+        case .clipboard: return CGSize(width: 430, height: 240)
         }
     }
 
@@ -114,15 +116,21 @@ final class IslandCoordinator: ObservableObject {
     /// Injected rather than reached for, so the self-test and the render harness can pass a scratch
     /// store instead of the user's real shelf.
     let shelf: ShelfStore
+    /// Injected for the same reason as `shelf`: the render harness needs demo data, and the
+    /// self-test must not read the developer's real clipboard history.
+    let clipboard: ClipboardStore
 
     private var live: [String: Activity] = [:]
     private var transient: Activity?
     private var expiry: Task<Void, Never>?
     private var shelfObserver: AnyCancellable?
 
-    init(geometry: NotchGeometry, shelf: ShelfStore = .shared) {
+    init(geometry: NotchGeometry,
+         shelf: ShelfStore = .shared,
+         clipboard: ClipboardStore = .shared) {
         self.geometry = geometry
         self.shelf = shelf
+        self.clipboard = clipboard
         // Only the count, and only on change. Republishing the whole store would fire
         // `NotchPanel`'s size observer once per thumbnail that loads.
         shelfObserver = shelf.$itemCount

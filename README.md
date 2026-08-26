@@ -112,6 +112,7 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Lock Screen | Clock, date, battery, now playing — **off by default**, see below |
 | Multi-display | An island per screen — built-in, active, or all displays |
 | Shelf | Drop files on the notch, drag them back out, or shake mid-drag for a floating basket |
+| Clipboard | Searchable history with collections, and text read out of images on device. **Off by default** |
 | Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
 | Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
 
@@ -235,6 +236,42 @@ never fired — all silently, with no error anywhere.
 
 The tell: a detached-task canary logged while a MainActor canary did not. If MainActor tasks stop
 running, something is occupying the actor — sample the process and look for `mach_msg`.
+
+## The clipboard is off by default, polls at 4 Hz, and is not encrypted
+
+Three decisions that all look wrong at a glance.
+
+**Off by default.** An app that silently starts recording everything you copy is how a product ends
+up in a screenshot on Hacker News, and the first thing many people copy after installing something
+new is a password.
+
+**4 Hz, not the 2 s slow heartbeat.** This is a correctness call, not a cost one: the pasteboard
+only ever holds the newest thing on it, so two ⌘C's 400 ms apart lose the first one *permanently* at
+2 s. A clipboard manager that silently drops entries is worse than not shipping one. The cost is
+bounded by what the tick actually does — it reads `changeCount` and nothing else, one Mach
+round-trip; the expensive work runs only on the ticks where it moved. The subscription exists only
+while the feature is on, is torn down whenever the island is hidden (the same gate the camera poll
+uses), and `Heartbeat` already sets 20% tolerance so the OS coalesces it.
+
+**Not encrypted, deliberately.** The app is not sandboxed and the store sits in the user's own home
+directory under the same protection as every other clipboard manager on the platform. Encrypting
+with a key that must live on the same disk, readable by the same uid, stops nothing and adds a
+key-management surface. The controls that *do* something are all present: the concealed-type veto,
+per-app exclusion, retention expiry, a Clear button, `0o700` on the directory, and
+`isExcludedFromBackup` — that last one is the one people forget, and it is the difference between
+a local history and one that rides into Time Machine and iCloud.
+
+**The concealed-type veto is the whole privacy story**, and its subtle half is that password
+managers put a plain string on the pasteboard *as well*. A check that stops at "is there text here"
+records the password anyway, so any one concealed type vetoes the whole item. Asserted in
+`--self-test`, and verified live: a copy carrying `org.nspasteboard.ConcealedType` alongside a plain
+string does not reach disk.
+
+**Pasting is opt-in and Accessibility is why.** Synthesising ⌘V posts to `.cghidEventTap`, which
+macOS gates on `kTCCServicePostEvent` — without the grant `CGEvent.post` silently does nothing: no
+error, no prompt, no clue. The default is copy-and-you-press-⌘V, and it is genuinely good rather
+than a consolation prize: the island lives in a `.nonactivatingPanel`, so picking an entry never
+took focus from your app and ⌘V lands where you expect.
 
 ## The shelf uses a second window, deliberately
 

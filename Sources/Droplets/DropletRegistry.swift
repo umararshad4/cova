@@ -15,6 +15,7 @@ enum DropletRegistry {
     @MainActor static let activitySource = ActivitySource()
     @MainActor static let lockScreen = LockScreenDroplet()
     @MainActor static let shelf = ShelfDroplet()
+    @MainActor static let clipboard = ClipboardDroplet()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -27,6 +28,7 @@ enum DropletRegistry {
         RecordingDroplet(source: activitySource),
         DownloadsDroplet(),
         shelf,
+        clipboard,
         lockScreen,
     ]
 

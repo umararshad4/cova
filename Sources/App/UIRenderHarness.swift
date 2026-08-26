@@ -16,11 +16,15 @@ func renderUIStates(to directory: String) {
         isPhysical: false
     )
 
-    func render(_ name: String, _ size: CGSize, shelf: ShelfStore? = nil,
+    let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+
+    func render(_ name: String, _ size: CGSize,
+                shelf: ShelfStore? = nil, clipboard: ClipboardStore? = nil,
                 _ configure: (IslandCoordinator) -> Void) {
         let coordinator = IslandCoordinator(
             geometry: geometry,
-            shelf: shelf ?? ShelfStore(directory: URL(fileURLWithPath: NSTemporaryDirectory()))
+            shelf: shelf ?? ShelfStore(directory: scratch),
+            clipboard: clipboard ?? ClipboardStore(directory: scratch)
         )
         configure(coordinator)
 
@@ -91,16 +95,22 @@ func renderUIStates(to directory: String) {
         $0.toggle()
     }
 
-    render("8-pill-shelf-drop", geometry.collapsedSize) {
+    render("8-expanded-clipboard", IslandCoordinator.expandedSize(for: .clipboard),
+           clipboard: ClipboardStore.demo()) {
+        $0.expandedPane = .clipboard
+        $0.toggle()
+    }
+
+    render("9-pill-shelf-drop", geometry.collapsedSize) {
         $0.push(.shelf(count: 3))
     }
 
     // The drop overlay and the basket are their own windows, so they render standalone rather than
     // through a coordinator.
-    renderStandalone("9-drop-zone", CGSize(width: 300, height: 140), to: dir) {
+    renderStandalone("10-drop-zone", CGSize(width: 300, height: 140), to: dir) {
         AnyView(ShelfDropOverlay(isTargeted: true))
     }
-    renderStandalone("10-basket", BasketPanel.size, to: dir) {
+    renderStandalone("11-basket", BasketPanel.size, to: dir) {
         let state = BasketView.State()
         state.isTargeted = true
         return AnyView(BasketView(state: state))

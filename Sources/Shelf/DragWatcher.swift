@@ -89,7 +89,12 @@ final class DragWatcher {
         let count = pasteboard.changeCount
         guard count != lastDragChangeCount else { return }
         lastDragChangeCount = count
-        guard let payload = ShelfPayload.read(pasteboard) else { return }
+        guard let payload = ShelfPayload.read(pasteboard) else {
+            Debug.log("drag watcher: pasteboard \(count) carries nothing droppable "
+                      + "(\(pasteboard.types?.map(\.rawValue).joined(separator: ",") ?? "none"))")
+            return
+        }
+        Debug.log("drag watcher: armed for \(payload)")
         isDragging = true
         jiggle.reset()
         onBegin?(payload)

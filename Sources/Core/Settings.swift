@@ -94,6 +94,26 @@ final class Settings: ObservableObject {
     /// How hard you have to shake mid-drag before the basket appears. 0 = deliberate, 1 = twitchy.
     @Stored("shelf.shakeSensitivity") var basketShakeSensitivity = 0.5
 
+    // MARK: - Clipboard
+    //
+    // Off by default, deliberately. An app that silently starts recording everything you copy is
+    // how a product ends up in a screenshot on Hacker News.
+
+    @Stored("clipboard.enabled") var clipboardEnabled = false
+    @Stored("clipboard.maxItems") var clipboardMaxItems = 200
+    @Stored("clipboard.maxMegabytes") var clipboardMaxMegabytes = 200
+    @Stored("clipboard.retentionDays") var clipboardRetentionDays = 15
+    /// Bundle ids whose copies are never recorded, on top of the concealed-type convention.
+    @Stored("clipboard.excludedApps") var clipboardExcludedApps: [String] = []
+    /// User-made groupings. Colour is derived from the name, so there is nothing else to keep
+    /// in sync when one is renamed.
+    @Stored("clipboard.collections") var clipboardCollections: [String] = []
+    /// Synthesises ⌘V. Needs Accessibility, which is why it is opt-in — see `Paster`.
+    @Stored("clipboard.pasteDirectly") var clipboardPasteDirectly = false
+    /// A pill on every copy. Off: most people do not want a toast every ⌘C.
+    @Stored("clipboard.hudOnCopy") var clipboardHUDOnCopy = false
+    @Stored("clipboard.ocr") var ocrEnabled = true
+
     // MARK: - Sounds
 
     @Stored("soundsEnabled") var soundsEnabled = true

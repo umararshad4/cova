@@ -425,6 +425,7 @@ func runHeadlessSelfTests() {
     runDropletRegistryTests()
     runShelfSelfTests()
     runJiggleSelfTests()
+    runClipboardSelfTests()
 
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
@@ -712,6 +713,7 @@ func runDropletRegistryTests() {
     known.insert("device")
     known.insert("route")
     known.insert(Activity.shelf(count: 1).slot)
+    known.insert(Activity.clipboard(.text).slot)
     for kind in RecordingKind.allCases { known.insert(Activity.recording(kind).slot) }
     for droplet in all {
         for slot in droplet.slots {
@@ -991,4 +993,100 @@ func runJiggleSelfTests() {
                  "a higher sensitivity must never demand a faster pointer")
     precondition(eager.minTravel <= lazy.minTravel,
                  "a higher sensitivity must never demand a longer leg")
+}
+
+
+/// The clipboard. Every one of these stands for a bug that would otherwise only show up on
+/// somebody else's Mac — a recorded password, a history that eats a disk, a duplicate loop.
+@MainActor
+func runClipboardSelfTests() {
+    func type(_ raw: String) -> NSPasteboard.PasteboardType { .init(raw) }
+
+    // --- A password manager's clipboard must never be recorded ---
+    //
+    // This is the whole privacy story, and the subtle half is the last assertion: password managers
+    // put a plain string on the pasteboard *as well*, so a check that stops at "is there text here"
+    // records the password anyway.
+    precondition(ClipboardStore.shouldSkip(types: [type("org.nspasteboard.ConcealedType")]),
+                 "concealed content must never be recorded")
+    precondition(ClipboardStore.shouldSkip(types: [type("com.agilebits.onepassword")]),
+                 "1Password's private type must never be recorded")
+    precondition(ClipboardStore.shouldSkip(types: [type("org.nspasteboard.TransientType")]),
+                 "transient content must never be recorded")
+    precondition(!ClipboardStore.shouldSkip(types: [.string]), "ordinary text must be recorded")
+    precondition(ClipboardStore.shouldSkip(types: [.string, type("org.nspasteboard.ConcealedType")]),
+                 "one concealed type must veto the whole item, not be outvoted by a plain one")
+
+    // --- Both caps bind, and a pin survives either ---
+    func entry(_ name: String, bytes: Int = 10, pinned: Bool = false, age: TimeInterval = 0)
+        -> ClipboardEntry {
+        ClipboardEntry(
+            id: UUID(), kind: .text, text: name, blob: nil,
+            sourceBundleID: nil, sourceAppName: nil,
+            createdAt: Date().addingTimeInterval(-age),
+            pinned: pinned, collection: nil, ocrText: nil, byteSize: bytes,
+            contentHash: ClipboardEntry.hash(Data(name.utf8)), truncated: false
+        )
+    }
+    let many = [entry("a"), entry("b"), entry("pin", pinned: true), entry("c"), entry("d")]
+    let byCount = ClipboardStore.trim(many, maxItems: 2, maxBytes: .max)
+    precondition(byCount.kept.count == 3, "two unpinned plus the pin must survive a cap of two")
+    precondition(byCount.kept.contains { $0.pinned }, "a pinned entry must survive the count cap")
+    precondition(byCount.dropped.map(\.text) == ["c", "d"],
+                 "eviction must drop the oldest, not the newest")
+
+    let heavy = [entry("big1", bytes: 700), entry("big2", bytes: 700), entry("big3", bytes: 700)]
+    let byBytes = ClipboardStore.trim(heavy, maxItems: .max, maxBytes: 1_500)
+    precondition(byBytes.kept.count == 2, "the byte cap must bind independently of the count cap")
+    precondition(byBytes.kept.reduce(0) { $0 + $1.byteSize } <= 1_500, "the byte cap must hold")
+
+    // --- Retention expires by age, and spares pins ---
+    let now = Date()
+    let aged = [entry("fresh", age: 3_600),
+                entry("stale", age: 40 * 86_400),
+                entry("stalePin", pinned: true, age: 40 * 86_400)]
+    let surviving = ClipboardStore.expire(aged, olderThan: 7, now: now)
+    precondition(surviving.map(\.text) == ["fresh", "stalePin"],
+                 "retention must expire by age and spare pins")
+    precondition(ClipboardStore.expire(aged, olderThan: 0, now: now).count == aged.count,
+                 "a retention of zero must mean forever, not delete everything")
+
+    // --- Dedup: copying the same string twice moves one entry, it does not make two ---
+    let first = entry("same")
+    let again = entry("same")
+    let merged = ClipboardStore.merge([first, entry("other")], incoming: again)
+    precondition(merged.count == 2, "an identical re-copy must move the existing entry, not append")
+    precondition(merged.first?.text == "same", "the re-copied entry must move to the front")
+    precondition(ClipboardStore.merge([entry("x")], incoming: entry("y")).count == 2,
+                 "different content must actually be added")
+
+    // --- Echo suppression: our own write must not come back as a new entry ---
+    let store = ClipboardStore(directory: URL(fileURLWithPath: NSTemporaryDirectory()))
+    store.expect(changeCount: 4_242)
+    precondition(!store.wouldCapture(changeCount: 4_242),
+                 "writing our own entry back must not re-capture it — that is an infinite loop")
+    precondition(store.wouldCapture(changeCount: 4_243), "someone else's copy must still capture")
+
+    // --- Long text is truncated rather than held whole in the index ---
+    let long = String(repeating: "x", count: ClipboardStore.inlineTextLimit + 10)
+    let clamped = ClipboardStore.clamp(long)
+    precondition(clamped.truncated, "text past the inline cap must be flagged truncated")
+    precondition(clamped.text.utf8.count < long.utf8.count, "truncation must actually shorten it")
+    precondition(!ClipboardStore.clamp("short").truncated, "short text must be kept whole")
+
+    // --- Recognised text must be searchable, or OCR is decorative ---
+    var withOCR = entry("Screenshot")
+    withOCR.ocrText = "INVOICE 2031"
+    precondition(withOCR.searchHaystack.localizedCaseInsensitiveContains("invoice"),
+                 "recognised text must join the search haystack")
+
+    // --- Blobs must never escape the app's own folder ---
+    let base = URL(fileURLWithPath: "/tmp/container")
+    precondition(ClipboardStore.blobURL(base: base, name: "a.png").path
+                    .hasPrefix(base.appendingPathComponent("Blobs").path),
+                 "clipboard blobs must stay inside the app's own folder")
+
+    // --- Collection colours are stable and derived, so renaming is the only edit there is ---
+    precondition(ClipboardCollection.color(for: "Work") == ClipboardCollection.color(for: "Work"),
+                 "a collection's colour must be stable across launches")
 }
