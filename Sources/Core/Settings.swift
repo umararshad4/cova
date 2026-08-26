@@ -94,6 +94,13 @@ final class Settings: ObservableObject {
     /// How hard you have to shake mid-drag before the basket appears. 0 = deliberate, 1 = twitchy.
     @Stored("shelf.shakeSensitivity") var basketShakeSensitivity = 0.5
 
+    // MARK: - Island panes
+
+    /// Which face the island opens onto: `auto`, `home`, `tray` or `clipboard`.
+    @Stored("island.defaultPane") var islandDefaultPane = "auto"
+    /// The Home grid, as JSON. One key rather than a pile, because the shape is a list.
+    @Stored("island.homeLayout") var shelfHomeLayout = ""
+
     // MARK: - Clipboard
     //
     // Off by default, deliberately. An app that silently starts recording everything you copy is

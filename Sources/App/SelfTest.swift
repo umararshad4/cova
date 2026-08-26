@@ -426,6 +426,7 @@ func runHeadlessSelfTests() {
     runShelfSelfTests()
     runJiggleSelfTests()
     runClipboardSelfTests()
+    runShelfLayoutSelfTests()
 
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
@@ -1089,4 +1090,77 @@ func runClipboardSelfTests() {
     // --- Collection colours are stable and derived, so renaming is the only edit there is ---
     precondition(ClipboardCollection.color(for: "Work") == ClipboardCollection.color(for: "Work"),
                  "a collection's colour must be stable across launches")
+}
+
+
+/// The Home grid's layout model. Pure, and every case here stands for a way a saved layout can be
+/// wrong: a widget removed between versions, a span that does nothing, a grid that loses a card.
+@MainActor
+func runShelfLayoutSelfTests() {
+    func slot(_ id: String, _ span: ShelfWidget.Span) -> ShelfLayout.Slot {
+        ShelfLayout.Slot(widget: id, span: span)
+    }
+
+    // --- Row packing: a wide widget owns its row, two small ones share ---
+    //
+    // This is what makes `span` real. LazyVGrid silently ignores gridCellColumns, so an earlier
+    // draft had a span preference that changed nothing at all.
+    let packed = HomePanel.rows([
+        slot("nowPlaying", .wide), slot("calendar", .small),
+        slot("shelf", .small), slot("battery", .small),
+    ])
+    precondition(packed.count == 3, "expected 3 rows, got \(packed.count)")
+    precondition(packed[0].count == 1 && packed[0][0].span == .wide, "a wide widget must own its row")
+    precondition(packed[1].count == 2, "two small widgets must share a row")
+    precondition(packed[2].count == 1, "an odd small widget must still get a row")
+    precondition(packed.flatMap { $0 }.count == 4, "packing must not lose a widget")
+
+    // A wide widget arriving mid-row must not swallow the small one already pending.
+    let interrupted = HomePanel.rows([slot("battery", .small), slot("nowPlaying", .wide)])
+    precondition(interrupted.count == 2 && interrupted[0].count == 1,
+                 "a pending small widget must be flushed before a wide one takes its own row")
+    precondition(HomePanel.rows([]).isEmpty, "an empty layout must produce no rows")
+
+    // --- Round trip ---
+    let layout = ShelfLayout(slots: [slot("nowPlaying", .wide), slot("battery", .small)])
+    precondition(ShelfLayout.decode(layout.encoded()) == layout, "a layout must survive a round trip")
+
+    // --- Corrupt or empty input falls back rather than rendering nothing ---
+    precondition(ShelfLayout.decode("") == .default, "no saved layout must fall back to the default")
+    precondition(ShelfLayout.decode("{not json") == .default, "corrupt JSON must fall back")
+
+    // --- A widget that no longer exists is dropped, not rendered as a hole ---
+    let stale = ShelfLayout(slots: [slot("nowPlaying", .wide), slot("removedInV9", .small)])
+    let cleaned = ShelfLayout.decode(stale.encoded())
+    precondition(cleaned.slots.map(\.widget) == ["nowPlaying"],
+                 "a layout saved by a newer build must degrade, not break")
+    let allStale = ShelfLayout(slots: [slot("gone", .small)])
+    precondition(ShelfLayout.decode(allStale.encoded()) == .default,
+                 "a layout with nothing recognisable must fall back to the default")
+
+    // --- Editing ---
+    var edited = ShelfLayout(slots: [slot("nowPlaying", .wide)])
+    edited.add("battery")
+    edited.add("battery")
+    precondition(edited.slots.count == 2, "adding the same widget twice must add it once")
+    edited.add("notAWidget")
+    precondition(edited.slots.count == 2, "an unknown widget must not be addable")
+    precondition(!edited.available().contains { $0.id == "battery" },
+                 "the picker must not offer a widget already on the grid")
+    edited.remove("battery")
+    precondition(edited.available().contains { $0.id == "battery" },
+                 "removing a widget must return it to the picker")
+
+    // --- Every catalog entry names a real droplet, or its requirement can never be met ---
+    for widget in ShelfWidget.catalog {
+        guard let required = widget.requires else { continue }
+        precondition(DropletRegistry.droplet(required) != nil,
+                     "widget \(widget.id) requires droplet \(required), which is not registered")
+    }
+    precondition(Set(ShelfWidget.catalog.map(\.id)).count == ShelfWidget.catalog.count,
+                 "duplicate widget id in the catalog")
+    for slot in ShelfLayout.default.slots {
+        precondition(ShelfWidget.named(slot.widget) != nil,
+                     "the default layout names \(slot.widget), which is not in the catalog")
+    }
 }

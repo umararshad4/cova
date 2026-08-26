@@ -207,6 +207,20 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Open onto", selection: $settings.islandDefaultPane) {
+                    ForEach(IslandCoordinator.Pane.allCases, id: \.rawValue) { pane in
+                        Text(pane.title).tag(pane.rawValue)
+                    }
+                }
+                Text(settings.islandDefaultPane == "auto"
+                     ? "Shows whatever is live — the fastest thing to read on a hover."
+                     : "Always opens on the same face. Switch faces with the bar at the bottom of "
+                       + "the island.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 Picker("Show on", selection: $settings.showOnDisplay) {
                     Text("Built-in display").tag("builtInDisplay")
                     Text("Active display").tag("activeDisplay")

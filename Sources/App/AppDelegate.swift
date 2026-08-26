@@ -326,6 +326,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.particlesEnabled = settings.showParticles
             coordinator.useAccentColor = settings.useAccentColorOnGestures
             coordinator.shelfDuration = settings.shelfConfirmDelay
+            coordinator.defaultPane =
+                IslandCoordinator.Pane(rawValue: settings.islandDefaultPane) ?? .auto
         }
 
         islands.setSharingType(settings.hideFromScreenCapture ? .none : .readOnly)

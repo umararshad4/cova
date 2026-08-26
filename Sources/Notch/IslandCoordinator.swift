@@ -79,8 +79,27 @@ final class IslandCoordinator: ObservableObject {
     /// cannot hold a searchable list.
     enum Pane: String, CaseIterable {
         case auto
+        case home
         case tray
         case clipboard
+
+        var symbol: String {
+            switch self {
+            case .auto: return "sparkles"
+            case .home: return "square.grid.2x2"
+            case .tray: return "tray"
+            case .clipboard: return "clock.arrow.circlepath"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .auto: return "Now"
+            case .home: return "Widgets"
+            case .tray: return "Shelf"
+            case .clipboard: return "Clipboard"
+            }
+        }
     }
 
     /// The `.auto` size, unchanged, and still what `SelfTest` measures the collapsed island against.
@@ -93,6 +112,7 @@ final class IslandCoordinator: ObservableObject {
     static func expandedSize(for pane: Pane) -> CGSize {
         switch pane {
         case .auto: return expandedSize
+        case .home: return CGSize(width: 560, height: 326)
         case .tray: return CGSize(width: 380, height: 172)
         case .clipboard: return CGSize(width: 430, height: 240)
         }
@@ -110,7 +130,10 @@ final class IslandCoordinator: ObservableObject {
 
     var expandedSize: CGSize { Self.expandedSize(for: expandedPane) }
 
+    /// Which face the island opens onto. `.auto` shows whatever is live, which is the fastest
+    /// thing to read on a hover; the others are places you go on purpose.
     @Published var expandedPane: Pane = .auto
+    var defaultPane: Pane = .auto
 
     /// The shelf's contents are shared across displays; only geometry and expansion are per-island.
     /// Injected rather than reached for, so the self-test and the render harness can pass a scratch
@@ -248,9 +271,15 @@ final class IslandCoordinator: ObservableObject {
         }
     }
 
-    func toggle() { setExpanded(!isExpanded) }
+    func toggle() {
+        if !isExpanded { expandedPane = defaultPane }
+        setExpanded(!isExpanded)
+    }
 
-    func collapse() { setExpanded(false) }
+    func collapse() {
+        setExpanded(false)
+        expandedPane = defaultPane
+    }
 
     // MARK: - Layout
 

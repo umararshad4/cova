@@ -108,6 +108,19 @@ if os.path.exists(registry_path):
 else:
     registered = 0
 
+# Rule 4: no type erasure in the island's hot path.
+#
+# README's "Measured cost" records that repainting the island 30x/s cost ~35% CPU until LevelStore
+# split it out. AnyView is never Equatable, so one in Sources/Notch would make `layoutToken` compare
+# unequal on every body pass and re-trigger `.animation` every frame. This grep is the only thing
+# standing between the widget catalog and that regression.
+for base, _, files in os.walk(os.path.join(root, "Sources/Notch")):
+    for name in files:
+        if not name.endswith(".swift"):
+            continue
+        if "AnyView" in io.open(os.path.join(base, name), encoding="utf-8").read():
+            problems.append(f"{name}: AnyView in the island's hot path — keep type erasure in Sources/Widgets")
+
 if problems:
     print("check-settings: droplet registry problems:", file=sys.stderr)
     for problem in problems:

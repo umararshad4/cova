@@ -113,6 +113,7 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Multi-display | An island per screen — built-in, active, or all displays |
 | Shelf | Drop files on the notch, drag them back out, or shake mid-drag for a floating basket |
 | Clipboard | Searchable history with collections, and text read out of images on device. **Off by default** |
+| Widgets | A Home grid you compose: long-press to edit, springboard-style |
 | Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
 | Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
 

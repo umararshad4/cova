@@ -83,14 +83,25 @@ func renderUIStates(to directory: String) {
         $0.toggle()
     }
 
+    render("6-expanded-home", IslandCoordinator.expandedSize(for: .home),
+           shelf: ShelfStore.demo()) {
+        $0.media = media
+        $0.events = events
+        $0.battery = .init(percent: 68, isCharging: true, isPluggedIn: true, isCharged: false)
+        $0.push(.nowPlaying)
+        $0.expandedPane = .home
+        $0.toggle()
+        $0.expandedPane = .home
+    }
+
     let trayPane = IslandCoordinator.expandedSize(for: .tray)
 
-    render("6-expanded-shelf", trayPane, shelf: ShelfStore.demo()) {
+    render("7-expanded-shelf", trayPane, shelf: ShelfStore.demo()) {
         $0.expandedPane = .tray
         $0.toggle()
     }
 
-    render("7-expanded-shelf-empty", trayPane) {
+    render("7b-expanded-shelf-empty", trayPane) {
         $0.expandedPane = .tray
         $0.toggle()
     }

@@ -14,6 +14,7 @@ struct ExpandedView: View {
         case agenda
         case downloads
         case empty
+        case home
         case tray
         case clipboard
     }
@@ -22,6 +23,7 @@ struct ExpandedView: View {
     /// the most useful thing the island already has.
     private var content: Content {
         switch coordinator.expandedPane {
+        case .home: return .home
         case .tray: return .tray
         case .clipboard: return .clipboard
         case .auto: break
@@ -47,6 +49,8 @@ struct ExpandedView: View {
                     DownloadsPanel(progress: coordinator.download)
                 case .empty:
                     EmptyPanel()
+                case .home:
+                    HomePanel(coordinator: coordinator)
                 case .tray:
                     ShelfPanel(store: coordinator.shelf)
                 case .clipboard:
@@ -57,6 +61,9 @@ struct ExpandedView: View {
             .padding(.top, 8)
 
             Spacer(minLength: 0)
+
+            SectionBar(coordinator: coordinator)
+                .padding(.bottom, 7)
         }
         .background {
             ZStack {
