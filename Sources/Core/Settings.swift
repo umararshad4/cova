@@ -80,6 +80,20 @@ final class Settings: ObservableObject {
     /// database, so it is a switch they own.
     @Stored("readBrowserDownloadTotals") var readBrowserDownloadTotals = true
 
+    // MARK: - Shelf
+
+    @Stored("shelf.enabled") var shelfEnabled = true
+    @Stored("shelf.maxItems") var shelfMaxItems = 50
+    @Stored("shelf.badge") var shelfBadgeEnabled = true
+    /// Whether dragging an item off the shelf into another app also takes it off the shelf.
+    @Stored("shelf.removeOnDragOut") var shelfRemoveOnDragOut = false
+    /// How long the "N files" confirmation lingers after a drop.
+    @Stored("shelf.confirmDelay") var shelfConfirmDelay = 2.5
+    /// How far down the screen the drop target reaches.
+    @Stored("shelf.dropZoneHeight") var shelfDropZoneHeight = 150.0
+    /// How hard you have to shake mid-drag before the basket appears. 0 = deliberate, 1 = twitchy.
+    @Stored("shelf.shakeSensitivity") var basketShakeSensitivity = 0.5
+
     // MARK: - Sounds
 
     @Stored("soundsEnabled") var soundsEnabled = true

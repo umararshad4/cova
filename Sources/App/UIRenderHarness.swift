@@ -16,8 +16,12 @@ func renderUIStates(to directory: String) {
         isPhysical: false
     )
 
-    func render(_ name: String, _ size: CGSize, _ configure: (IslandCoordinator) -> Void) {
-        let coordinator = IslandCoordinator(geometry: geometry)
+    func render(_ name: String, _ size: CGSize, shelf: ShelfStore? = nil,
+                _ configure: (IslandCoordinator) -> Void) {
+        let coordinator = IslandCoordinator(
+            geometry: geometry,
+            shelf: shelf ?? ShelfStore(directory: URL(fileURLWithPath: NSTemporaryDirectory()))
+        )
         configure(coordinator)
 
         let host = NSHostingView(rootView: ZStack {
@@ -74,4 +78,49 @@ func renderUIStates(to directory: String) {
         $0.events = events
         $0.toggle()
     }
+
+    let trayPane = IslandCoordinator.expandedSize(for: .tray)
+
+    render("6-expanded-shelf", trayPane, shelf: ShelfStore.demo()) {
+        $0.expandedPane = .tray
+        $0.toggle()
+    }
+
+    render("7-expanded-shelf-empty", trayPane) {
+        $0.expandedPane = .tray
+        $0.toggle()
+    }
+
+    render("8-pill-shelf-drop", geometry.collapsedSize) {
+        $0.push(.shelf(count: 3))
+    }
+
+    // The drop overlay and the basket are their own windows, so they render standalone rather than
+    // through a coordinator.
+    renderStandalone("9-drop-zone", CGSize(width: 300, height: 140), to: dir) {
+        AnyView(ShelfDropOverlay(isTargeted: true))
+    }
+    renderStandalone("10-basket", BasketPanel.size, to: dir) {
+        let state = BasketView.State()
+        state.isTargeted = true
+        return AnyView(BasketView(state: state))
+    }
+}
+
+/// For surfaces that are not the island — the drop overlay and the floating basket.
+@MainActor
+private func renderStandalone(
+    _ name: String, _ size: CGSize, to dir: URL, _ build: () -> AnyView
+) {
+    let host = NSHostingView(rootView: ZStack {
+        Rectangle().fill(Color(white: 0.55))
+        build()
+    })
+    host.frame = CGRect(origin: .zero, size: size)
+    host.layoutSubtreeIfNeeded()
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    guard let png = rep.representation(using: .png, properties: [:]) else { return }
+    try? png.write(to: dir.appendingPathComponent("\(name).png"))
+    print("rendered \(name)")
 }

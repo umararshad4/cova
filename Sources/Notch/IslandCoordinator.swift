@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Deliberately separate from `IslandCoordinator` — see `levelStore`.
@@ -34,6 +35,7 @@ final class IslandCoordinator: ObservableObject {
     var hudDuration: TimeInterval = 1.4
     var powerDuration: TimeInterval = 3.0
     var deviceDuration: TimeInterval = 4.0
+    var shelfDuration: TimeInterval = 2.5
 
     /// Charging sparkle and device-connect burst. Off is a real preference, not just Reduce Motion.
     @Published var particlesEnabled = true
@@ -46,6 +48,7 @@ final class IslandCoordinator: ObservableObject {
         case .volume, .brightness, .keyboardBacklight: return hudDuration
         case .power: return powerDuration
         case .device: return deviceDuration
+        case .shelf: return shelfDuration
         default: return hudDuration
         }
     }
@@ -69,17 +72,74 @@ final class IslandCoordinator: ObservableObject {
     var mediaCommand: ((MediaCommand) -> Void)?
     var mediaSeek: ((Double) -> Void)?
 
+    /// Which face the expanded island is showing.
+    ///
+    /// `auto` is the historic behaviour — whatever `ExpandedView` picks from what is live. The
+    /// others are explicit surfaces the user navigates to, and each needs its own size: 380×150
+    /// cannot hold a searchable list.
+    enum Pane: String, CaseIterable {
+        case auto
+        case tray
+    }
+
+    /// The `.auto` size, unchanged, and still what `SelfTest` measures the collapsed island against.
     static let expandedSize = CGSize(width: 380, height: 150)
     static let panelPadding: CGFloat = 40
     static let chargingAccessorySideWidth: CGFloat = 28
+    /// A small tray glyph beside the notch while the shelf has anything on it.
+    static let shelfAccessorySideWidth: CGFloat = 26
+
+    static func expandedSize(for pane: Pane) -> CGSize {
+        switch pane {
+        case .auto: return expandedSize
+        case .tray: return CGSize(width: 380, height: 172)
+        }
+    }
+
+    /// The largest any pane can be. The panel is sized from this so switching panes never has to
+    /// grow the window mid-animation.
+    static var maxExpandedSize: CGSize {
+        Pane.allCases.reduce(CGSize.zero) { largest, pane in
+            let size = expandedSize(for: pane)
+            return CGSize(width: max(largest.width, size.width),
+                          height: max(largest.height, size.height))
+        }
+    }
+
+    var expandedSize: CGSize { Self.expandedSize(for: expandedPane) }
+
+    @Published var expandedPane: Pane = .auto
+
+    /// The shelf's contents are shared across displays; only geometry and expansion are per-island.
+    /// Injected rather than reached for, so the self-test and the render harness can pass a scratch
+    /// store instead of the user's real shelf.
+    let shelf: ShelfStore
 
     private var live: [String: Activity] = [:]
     private var transient: Activity?
     private var expiry: Task<Void, Never>?
+    private var shelfObserver: AnyCancellable?
 
-    init(geometry: NotchGeometry) {
+    init(geometry: NotchGeometry, shelf: ShelfStore = .shared) {
         self.geometry = geometry
+        self.shelf = shelf
+        // Only the count, and only on change. Republishing the whole store would fire
+        // `NotchPanel`'s size observer once per thumbnail that loads.
+        shelfObserver = shelf.$itemCount
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
     }
+
+    /// Opens the island straight onto the tray — what a successful drop does.
+    func revealShelf() {
+        expandedPane = .tray
+        setExpanded(true)
+    }
+
+    /// Shows the tray glyph beside the notch while anything is parked there, so the shelf is
+    /// discoverable without opening the island.
+    var showsShelfAccessory: Bool { shelfBadgeEnabled && shelf.itemCount > 0 }
+    var shelfBadgeEnabled = true
 
     // MARK: - Activity input
 
@@ -208,31 +268,35 @@ final class IslandCoordinator: ObservableObject {
     var ambientChipVisible: Bool { ambientEventTitle != nil }
 
     var currentSize: CGSize {
-        if isExpanded { return Self.expandedSize }
+        if isExpanded { return expandedSize }
         // The physical notch stays centred, so a right-side accessory needs matching clear space
         // on the left; otherwise half the icon lands behind the camera housing.
         let chargingWidth = showsChargingAccessory ? Self.chargingAccessorySideWidth * 2 : 0
+        let shelfWidth = showsShelfAccessory ? Self.shelfAccessorySideWidth * 2 : 0
         let ambientWidth: CGFloat = ambientChipVisible ? Self.ambientChipWidth : 0
         guard let current else {
+            let accessories = chargingWidth + shelfWidth + ambientWidth
             return CGSize(
-                width: geometry.collapsedSize.width + chargingWidth + ambientWidth,
-                height: chargingWidth > 0 || ambientWidth > 0
+                width: geometry.collapsedSize.width + accessories,
+                height: accessories > 0
                     ? geometry.collapsedSize.height + 2
                     : geometry.collapsedSize.height
             )
         }
         let sides = current.sideWidths
         return CGSize(
-            width: geometry.collapsedSize.width + sides.leading + sides.trailing + chargingWidth,
+            width: geometry.collapsedSize.width + sides.leading + sides.trailing
+                + chargingWidth + shelfWidth,
             height: geometry.collapsedSize.height + 2
         )
     }
 
-    /// Panel is fixed at the largest the island can reach; the island animates inside it.
+    /// Panel is fixed at the largest the island can reach — across every pane, so switching pane
+    /// never has to grow the window mid-animation.
     var panelSize: CGSize {
         CGSize(
-            width: Self.expandedSize.width + Self.panelPadding * 2,
-            height: Self.expandedSize.height + Self.panelPadding
+            width: Self.maxExpandedSize.width + Self.panelPadding * 2,
+            height: Self.maxExpandedSize.height + Self.panelPadding
         )
     }
 
@@ -242,6 +306,7 @@ final class IslandCoordinator: ObservableObject {
     struct LayoutToken: Equatable {
         var isExpanded: Bool
         var slot: String?
+        var pane: Pane
         var width: Int
         var height: Int
     }
@@ -251,6 +316,7 @@ final class IslandCoordinator: ObservableObject {
         return LayoutToken(
             isExpanded: isExpanded,
             slot: current?.slot,
+            pane: expandedPane,
             width: Int(size.width),
             height: Int(size.height)
         )

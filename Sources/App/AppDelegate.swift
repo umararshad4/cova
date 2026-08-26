@@ -162,10 +162,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // `hideFromScreenCapture`: keeps the island out of screenshots and shares.
             panel.sharingType = self.settings.hideFromScreenCapture ? .none : .readOnly
             Debug.log("island built on display \(NotchGeometry.displayID(of: screen)) frame=\(panel.frame)")
+            let dropZone = DropZonePanel(geometry: coordinator.geometry, screen: screen)
+            dropZone.zoneHeight = self.settings.shelfDropZoneHeight
+            dropZone.onDrop = { pasteboard in DropletRegistry.shelf.accept(pasteboard) }
             return IslandGroup.Island(
                 displayID: NotchGeometry.displayID(of: screen),
                 coordinator: coordinator,
                 panel: panel,
+                dropZone: dropZone,
                 gestures: GestureService()
             )
         }
@@ -321,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.deviceDuration = settings.deviceDismissDelay
             coordinator.particlesEnabled = settings.showParticles
             coordinator.useAccentColor = settings.useAccentColorOnGestures
+            coordinator.shelfDuration = settings.shelfConfirmDelay
         }
 
         islands.setSharingType(settings.hideFromScreenCapture ? .none : .readOnly)

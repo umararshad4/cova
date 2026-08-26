@@ -413,6 +413,14 @@ struct SettingsView: View {
             }
 
             Section("Diagnostics") {
+                // Global *mouse* monitors need no permission; keyboard ones do. That is an Apple
+                // behaviour, not a guarantee, and the shelf depends on it — so if it ever stops
+                // being true, say so here rather than letting the basket quietly never appear.
+                LabeledContent("Pointer events") {
+                    Text(DropletRegistry.shelf.receivingMouseEvents ? "Receiving" : "None yet")
+                        .foregroundStyle(DropletRegistry.shelf.receivingMouseEvents
+                                         ? .green : .secondary)
+                }
                 let broken = Diagnostics.brokenSymbols
                 LabeledContent("System hooks") {
                     Text(broken.isEmpty ? "All working" : "\(broken.count) unavailable")

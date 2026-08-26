@@ -18,6 +18,7 @@ enum DropletPane {
         case "calendar": CalendarPane(settings: settings)
         case "routes": RoutePane(settings: settings)
         case "downloads": DownloadsPane(settings: settings)
+        case "shelf": ShelfSettingsPane(settings: settings)
         case "lockScreen": LockScreenPane(settings: settings)
         default: EmptyView()
         }
@@ -152,6 +153,60 @@ private struct DownloadsPane: View {
             folders.append(url.path)
         }
         settings.downloadFolders = folders
+    }
+}
+
+private struct ShelfSettingsPane: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        Section {
+            StepperRow(title: "Keep at most", value: $settings.shelfMaxItems,
+                       range: 5...200, step: 5, suffix: " items")
+            Toggle("Show a tray glyph beside the notch", isOn: $settings.shelfBadgeEnabled)
+            Toggle("Remove an item after dragging it out", isOn: $settings.shelfRemoveOnDragOut)
+        } footer: {
+            Text("Pinned items are never removed, by the cap or by Clear.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+
+        Section("Drop target") {
+            LabeledContent("Reaches down") {
+                HStack {
+                    Slider(value: $settings.shelfDropZoneHeight, in: 60...260, step: 10)
+                    Text("\(Int(settings.shelfDropZoneHeight)) pt")
+                        .monospacedDigit()
+                        .frame(width: 54, alignment: .trailing)
+                }
+            }
+            LabeledContent("Confirmation stays") {
+                HStack {
+                    Slider(value: $settings.shelfConfirmDelay, in: 0.5...6, step: 0.5)
+                    Text(String(format: "%.1fs", settings.shelfConfirmDelay))
+                        .monospacedDigit()
+                        .frame(width: 54, alignment: .trailing)
+                }
+            }
+        }
+
+        Section {
+            LabeledContent("Shake sensitivity") {
+                HStack {
+                    Text("Deliberate").font(.caption).foregroundStyle(.secondary)
+                    Slider(value: $settings.basketShakeSensitivity, in: 0...1, step: 0.05)
+                    Text("Twitchy").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Floating basket")
+        } footer: {
+            Text("Shake the pointer while dragging and a basket appears under the cursor. It only "
+                 + "arms for drags carrying files, text or images — dragging a window or "
+                 + "rubber-band selecting can never trigger it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

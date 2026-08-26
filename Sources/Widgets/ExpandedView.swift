@@ -14,9 +14,16 @@ struct ExpandedView: View {
         case agenda
         case downloads
         case empty
+        case tray
     }
 
+    /// An explicitly chosen pane wins outright; `.auto` keeps the historic behaviour of showing
+    /// the most useful thing the island already has.
     private var content: Content {
+        switch coordinator.expandedPane {
+        case .tray: return .tray
+        case .auto: break
+        }
         if let media = coordinator.media, media.hasTrack { return .nowPlaying }
         if let download = coordinator.download, download.count > 0 { return .downloads }
         if !coordinator.events.isEmpty { return .agenda }
@@ -38,6 +45,8 @@ struct ExpandedView: View {
                     DownloadsPanel(progress: coordinator.download)
                 case .empty:
                     EmptyPanel()
+                case .tray:
+                    ShelfPanel(store: coordinator.shelf)
                 }
             }
             .padding(.horizontal, 16)

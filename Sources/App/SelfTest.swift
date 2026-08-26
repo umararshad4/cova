@@ -111,8 +111,21 @@ func runSelfTests() {
     runHeadlessSelfTests()
 
     // --- Coordinator: panel must always contain the largest island ---
-    let c = IslandCoordinator(geometry: g)
+    //
+    // Built against an empty scratch shelf on purpose. The default is `ShelfStore.shared`, and a
+    // developer with anything parked on their real shelf would otherwise fail the very first
+    // assertion — a self-test that depends on the machine it runs on is worse than none.
+    let scratchShelf = ShelfStore(directory: URL(fileURLWithPath: NSTemporaryDirectory()))
+    let c = IslandCoordinator(geometry: g, shelf: scratchShelf)
     precondition(c.currentSize == g.collapsedSize, "must start collapsed")
+
+    // An empty shelf must not widen the bare notch; a full one must reserve room for its glyph.
+    scratchShelf.seedForTesting(3)
+    precondition(c.currentSize.width > g.collapsedSize.width,
+                 "a non-empty shelf must reserve room for its glyph")
+    scratchShelf.seedForTesting(0)
+    precondition(c.currentSize == g.collapsedSize,
+                 "emptying the shelf must return the island to the bare notch")
     var sizeAtExpansion: CGSize?
     c.onExpand = { sizeAtExpansion = c.currentSize }
     c.toggle()
@@ -122,8 +135,33 @@ func runSelfTests() {
     precondition(c.currentSize == IslandCoordinator.expandedSize, "expanding did not change size")
     precondition(c.panelSize.width >= c.currentSize.width, "panel narrower than expanded island")
     precondition(c.panelSize.height >= c.currentSize.height, "panel shorter than expanded island")
+
+    // Every pane must fit the panel, or switching pane clips the island mid-animation.
+    for pane in IslandCoordinator.Pane.allCases {
+        c.expandedPane = pane
+        precondition(c.panelSize.width >= c.currentSize.width, "panel narrower than pane \(pane)")
+        precondition(c.panelSize.height >= c.currentSize.height, "panel shorter than pane \(pane)")
+    }
+    c.expandedPane = .auto
     c.collapse()
     precondition(!c.isExpanded, "collapse() failed")
+
+    // A drop confirmation shows over music, and gives it back when it expires.
+    precondition(!Activity.shelf(count: 1).isLive, "the drop confirmation must expire")
+    precondition(Activity.shelf(count: 1).priority > Activity.nowPlaying.priority,
+                 "a drop must be acknowledged over whatever is playing")
+    c.push(.nowPlaying)
+    c.push(.shelf(count: 2))
+    precondition(c.current == .shelf(count: 2), "a fresh drop must show")
+    c.withdraw(slot: "shelf")
+    precondition(c.current == .nowPlaying, "music must return once the drop confirmation is gone")
+    c.withdraw(slot: "nowPlaying")
+
+    // Opening the tray must actually open the island, not just set a pane nobody sees.
+    c.revealShelf()
+    precondition(c.isExpanded && c.expandedPane == .tray, "a drop must open the island onto the tray")
+    c.collapse()
+    c.expandedPane = .auto
 
     // --- Hover hot zone must track the island, not the window it grows ---
     // The window is always wider than the island and grows ahead of expansion; if the hot zone ever
@@ -385,6 +423,8 @@ func runSelfTests() {
 @MainActor
 func runHeadlessSelfTests() {
     runDropletRegistryTests()
+    runShelfSelfTests()
+    runJiggleSelfTests()
 
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
@@ -671,6 +711,7 @@ func runDropletRegistryTests() {
     ].map(\.slot))
     known.insert("device")
     known.insert("route")
+    known.insert(Activity.shelf(count: 1).slot)
     for kind in RecordingKind.allCases { known.insert(Activity.recording(kind).slot) }
     for droplet in all {
         for slot in droplet.slots {
@@ -799,4 +840,155 @@ func runDropletRegistryTests() {
     precondition(Permission.allCases.allSatisfy { permission in
         !DropletRegistry.consumers(of: permission).contains { context.wants($0) }
     }, "with every droplet off, onboarding must ask for nothing")
+}
+
+
+/// The file shelf. Everything here is pure or uses a scratch directory — no windows, no drags.
+@MainActor
+func runShelfSelfTests() {
+    // --- A drop must copy, never move ---
+    //
+    // The whole shelf hangs on this. Accepting `.move` would mean dropping a document from the
+    // Desktop onto the notch deletes it from the Desktop.
+    precondition(DropZoneView.operation(for: [.copy, .move, .link]) == .copy,
+                 "a drop onto the shelf must never move or link the source file")
+    precondition(DropZoneView.operation(for: [.move]) == [],
+                 "a source that will not copy must be refused, not forced")
+    precondition(DropZoneView.operation(for: []) == [],
+                 "an empty source mask must be refused")
+
+    // --- Bookmarks, not paths: an item must follow its file across a rename ---
+    let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("tyland-selftest-\(ProcessInfo.processInfo.processIdentifier)")
+    try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: scratch) }
+
+    let original = scratch.appendingPathComponent("before.txt")
+    try? Data("hello".utf8).write(to: original)
+    if let bookmark = try? original.bookmarkData() {
+        let renamed = scratch.appendingPathComponent("after.txt")
+        try? FileManager.default.moveItem(at: original, to: renamed)
+        let record = ShelfRecord(ShelfItem(
+            id: UUID(), bookmark: bookmark, displayName: "before.txt",
+            typeIdentifier: "public.plain-text", byteSize: 5, addedAt: Date(),
+            sourceBundleID: nil, pinned: false, isStaged: false, url: nil
+        ))
+        let (url, _) = ShelfStore.resolve(record)
+        precondition(url?.lastPathComponent == "after.txt",
+                     "a shelf item must follow its file across a rename — a stored path would be stale")
+    }
+
+    // --- A bookmark to a deleted file resolves stale rather than pretending ---
+    let doomed = scratch.appendingPathComponent("doomed.txt")
+    try? Data("x".utf8).write(to: doomed)
+    if let bookmark = try? doomed.bookmarkData() {
+        try? FileManager.default.removeItem(at: doomed)
+        let record = ShelfRecord(ShelfItem(
+            id: UUID(), bookmark: bookmark, displayName: "doomed.txt",
+            typeIdentifier: "public.plain-text", byteSize: 1, addedAt: Date(),
+            sourceBundleID: nil, pinned: false, isStaged: false, url: nil
+        ))
+        precondition(ShelfStore.resolve(record).stale,
+                     "a deleted file must read as stale, not as a healthy item that renders empty")
+    }
+
+    // --- Capacity: newest kept, oldest dropped, pins exempt ---
+    func item(_ name: String, pinned: Bool = false) -> ShelfItem {
+        ShelfItem(id: UUID(), bookmark: Data(), displayName: name,
+                  typeIdentifier: "public.data", byteSize: 0, addedAt: Date(),
+                  sourceBundleID: nil, pinned: pinned, isStaged: false, url: nil)
+    }
+    let crowded = [item("new1"), item("new2"), item("pinned", pinned: true),
+                   item("old1"), item("old2"), item("old3")]
+    let (kept, dropped) = ShelfStore.trim(crowded, max: 3)
+    precondition(kept.count == 4, "three unpinned plus the pin must survive a cap of three")
+    precondition(kept.contains { $0.pinned }, "a pinned item must survive the cap")
+    precondition(dropped.map(\.displayName) == ["old2", "old3"],
+                 "eviction must drop the oldest, not the newest: got \(dropped.map(\.displayName))")
+    precondition(ShelfStore.trim([item("a"), item("b")], max: 5).dropped.isEmpty,
+                 "an under-capacity shelf must drop nothing")
+    let allPinned = [item("p1", pinned: true), item("p2", pinned: true)]
+    precondition(ShelfStore.trim(allPinned, max: 1).dropped.isEmpty,
+                 "pins must survive even when they alone exceed the cap")
+
+    // --- Staged files must never escape the app's own container ---
+    let base = URL(fileURLWithPath: "/tmp/container")
+    let staged = ShelfStore.stagingURL(base: base, id: UUID(), ext: "txt")
+    precondition(staged.path.hasPrefix(base.appendingPathComponent("Staging").path),
+                 "staged drops must stay inside the app's own folder")
+
+    // --- Dropped text becomes a usefully named item, not a shelf full of "Text" ---
+    precondition(ShelfStore.title(for: "Invoice 2031\nsecond line") == "Invoice 2031",
+                 "a text drop must be named after its first line")
+    precondition(ShelfStore.title(for: "   \n\n") == "Text", "whitespace must fall back to a label")
+    precondition(ShelfStore.title(for: String(repeating: "x", count: 80)).count <= 41,
+                 "a long first line must be truncated, not used whole")
+}
+
+/// The shake detector. Pure, so every one of these is a real regression guard rather than a mock.
+@MainActor
+func runJiggleSelfTests() {
+    /// Drives a shake of `reversals` legs and counts how many times it fires.
+    func shake(_ detector: inout JiggleDetector, reversals: Int, secondsPerLeg: Double = 0.05,
+               legLength: CGFloat = 40) -> Int {
+        var fired = 0
+        var time = 0.0
+        var x: CGFloat = 500
+        // Prime `last`, so the first real sample has something to compare against.
+        _ = detector.accept(point: CGPoint(x: x, y: 400), at: time)
+        for leg in 0..<reversals {
+            let direction: CGFloat = leg.isMultiple(of: 2) ? 1 : -1
+            x += legLength * direction
+            time += secondsPerLeg
+            if detector.accept(point: CGPoint(x: x, y: 400), at: time) { fired += 1 }
+        }
+        return fired
+    }
+
+    // A straight drag across the screen must never pop the basket. This is the one that matters:
+    // a false positive interrupts the thing the user is already doing.
+    var straight = JiggleDetector(sensitivity: 0.5)
+    var fired = 0
+    var time = 0.0
+    for step in 0..<120 {
+        time += 0.008
+        if straight.accept(point: CGPoint(x: CGFloat(step) * 12, y: 400), at: time) { fired += 1 }
+    }
+    precondition(fired == 0, "a straight drag must never pop the basket")
+
+    // A real shake fires exactly once — not once per reversal, or the basket strobes.
+    var shaken = JiggleDetector(sensitivity: 0.5)
+    precondition(shake(&shaken, reversals: 8) == 1,
+                 "a shake must fire once; the cooldown must swallow its own tail")
+
+    // A slow, deliberate back-and-forth is not a shake.
+    var slow = JiggleDetector(sensitivity: 0.5)
+    precondition(shake(&slow, reversals: 8, secondsPerLeg: 0.9) == 0,
+                 "the speed floor must reject a deliberate back-and-forth")
+
+    // A circular stir is not a shake: the axis lock must reject it.
+    var stirred = JiggleDetector(sensitivity: 0.5)
+    var stirFired = 0
+    var angle = 0.0
+    var stirTime = 0.0
+    _ = stirred.accept(point: CGPoint(x: 500, y: 400), at: stirTime)
+    for _ in 0..<80 {
+        angle += .pi / 6
+        stirTime += 0.02
+        let point = CGPoint(x: 500 + cos(angle) * 30, y: 400 + sin(angle) * 30)
+        if stirred.accept(point: point, at: stirTime) { stirFired += 1 }
+    }
+    precondition(stirFired == 0, "a circular stir must not read as a shake")
+
+    // The sensitivity slider must be monotonic, or it lies to the user.
+    let lazy = JiggleDetector.Tuning(sensitivity: 0)
+    let eager = JiggleDetector.Tuning(sensitivity: 1)
+    precondition(eager.requiredReversals <= lazy.requiredReversals,
+                 "a higher sensitivity must never demand more shaking")
+    precondition(eager.window >= lazy.window,
+                 "a higher sensitivity must never demand a faster shake")
+    precondition(eager.minSpeed <= lazy.minSpeed,
+                 "a higher sensitivity must never demand a faster pointer")
+    precondition(eager.minTravel <= lazy.minTravel,
+                 "a higher sensitivity must never demand a longer leg")
 }

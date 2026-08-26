@@ -33,6 +33,9 @@ final class FeatureFlags: ObservableObject {
         case audioTap
         case mediaHelper
         case routes
+        /// The shelf leans on global mouse monitors and a second always-present panel. If a macOS
+        /// point release breaks either, this switches it off without shipping a release.
+        case shelf
     }
 
     @Published private(set) var disabled: Set<String> = []

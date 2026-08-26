@@ -186,7 +186,7 @@ final class NotchPanel: NSPanel {
 
     /// Pre-emptively size the window for the expanded island, synchronously.
     private func growForExpansion() {
-        let island = IslandCoordinator.expandedSize
+        let island = coordinator.expandedSize
         let target = CGSize(
             width: island.width + Self.filletSlack * 2,
             height: island.height + Self.filletSlack

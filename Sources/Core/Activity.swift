@@ -24,12 +24,17 @@ enum Activity: Equatable {
     case recording(RecordingKind)
     case download(DownloadProgress)
     case route(RouteEstimate)
+    /// Confirms a drop landed. Transient: the shelf itself is a pane, not an activity.
+    case shelf(count: Int)
 
     /// Higher wins. A volume nudge interrupts music; music resumes when the nudge expires.
     var priority: Int {
         switch self {
         case .volume, .brightness, .keyboardBacklight: return 40
         case .device: return 35
+        // Above music and below a device connect: a drop must be acknowledged over whatever is
+        // playing, but plugging in headphones mid-drop is the more urgent of the two.
+        case .shelf: return 34
         case .power: return 30
         // Music is the resident view: HUDs and connect events interrupt it, but the ambient
         // indicators below must never hide it.
@@ -47,6 +52,7 @@ enum Activity: Equatable {
         case .volume, .brightness, .keyboardBacklight: return 1.4
         case .power: return 3.0
         case .device: return 4.0
+        case .shelf: return 2.5
         case .nowPlaying, .focus, .recording, .download, .route: return nil
         }
     }
@@ -63,6 +69,7 @@ enum Activity: Equatable {
         case .recording: return (30, 34)
         case .download(let progress): return (34, progress.fraction == nil ? 68 : 50)
         case .route: return (32, 78)
+        case .shelf: return (34, 74)
         }
     }
 
@@ -82,6 +89,7 @@ enum Activity: Equatable {
         case .recording(let kind): return "recording.\(kind.slotName)"
         case .download: return "download"
         case .route: return "route"
+        case .shelf: return "shelf"
         }
     }
 

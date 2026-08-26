@@ -14,6 +14,8 @@ final class IslandGroup {
         let displayID: CGDirectDisplayID
         let coordinator: IslandCoordinator
         let panel: NotchPanel
+        /// Per-island, because a drag is aimed at a particular screen's notch.
+        let dropZone: DropZonePanel
         /// Per-island, because the accumulators are stateful — one shared service would interleave
         /// two hands on two trackpads into a single nonsense gesture.
         let gestures: GestureService
@@ -55,7 +57,37 @@ final class IslandGroup {
     }
 
     func setVisible(_ visible: Bool) {
-        for island in islands { island.panel.setVisible(visible) }
+        for island in islands {
+            island.panel.setVisible(visible)
+            island.dropZone.setVisible(visible)
+        }
+    }
+
+    // MARK: - Drop zones
+
+    func armDropZones(_ payload: ShelfPayload) {
+        for island in islands { island.dropZone.arm(payload) }
+    }
+
+    /// Idempotent, and called from every path that could end a drag. Over-calling costs nothing;
+    /// under-calling leaves a live window across the top of the screen.
+    func disarmDropZones() {
+        for island in islands { island.dropZone.disarm() }
+    }
+
+    /// Where a drop zone currently is, so the basket can refuse to compete with it.
+    var armedDropZoneFrames: [CGRect] {
+        islands.filter(\.dropZone.isArmed).map(\.dropZone.frame)
+    }
+
+    func setShelfBadge(_ enabled: Bool) {
+        for island in islands { island.coordinator.shelfBadgeEnabled = enabled }
+    }
+
+    /// Opens every island onto the tray — a drop is worth acknowledging on whichever screen the
+    /// user happens to be looking at.
+    func revealShelf() {
+        for island in islands { island.coordinator.revealShelf() }
     }
 
     func setSharingType(_ type: NSWindow.SharingType) {
@@ -81,6 +113,8 @@ final class IslandGroup {
         for island in islands where !wantedIDs.contains(island.displayID) {
             island.panel.setVisible(false)
             island.panel.orderOut(nil)
+            island.dropZone.setVisible(false)
+            island.dropZone.orderOut(nil)
             island.gestures.stop()
         }
         islands.removeAll { !wantedIDs.contains($0.displayID) }
@@ -92,6 +126,7 @@ final class IslandGroup {
                 if geometry != existing.coordinator.geometry {
                     existing.coordinator.geometry = geometry
                     existing.panel.reposition(on: screen)
+                    existing.dropZone.update(geometry: geometry)
                 }
                 continue
             }
@@ -113,6 +148,8 @@ final class IslandGroup {
         for island in islands {
             island.panel.setVisible(false)
             island.panel.orderOut(nil)
+            island.dropZone.setVisible(false)
+            island.dropZone.orderOut(nil)
             island.gestures.stop()
         }
         islands.removeAll()

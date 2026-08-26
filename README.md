@@ -111,6 +111,7 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Particles | Charging sparkle, device-connect burst |
 | Lock Screen | Clock, date, battery, now playing — **off by default**, see below |
 | Multi-display | An island per screen — built-in, active, or all displays |
+| Shelf | Drop files on the notch, drag them back out, or shake mid-drag for a floating basket |
 | Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
 | Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
 
@@ -211,8 +212,20 @@ gracefully — a denied permission disables one feature, never the app.
 
 It asks for **neither Input Monitoring nor Accessibility**. Volume and brightness come from
 CoreAudio/DisplayServices callbacks rather than key taps, and swipes are handled by the panel's own
-`scrollWheel` instead of a global monitor — a global monitor needs Accessibility, and that grant
-resets every time the binary is rebuilt, which silently killed every gesture.
+`scrollWheel` rather than a global monitor.
+
+That last sentence used to read "a global monitor needs Accessibility", which is **only true of
+keyboard-class masks**. `NSEvent.addGlobalMonitorForEvents` for `.leftMouseDown`,
+`.leftMouseDragged` and `.leftMouseUp` carries no TCC gate at all, which is what makes the shelf's
+drag detection possible without asking for anything. Verified rather than assumed: launched through
+LaunchServices, so the app is its own responsible process, `AXIsProcessTrusted()` reports **false**
+while the monitor still receives every event. Run from a Terminal that *does* have Accessibility it
+reports true — which is how this was nearly mis-measured.
+
+Because that is an Apple behaviour rather than a guarantee, Settings › Privacy has a **Pointer
+events** row reading "Receiving" or "None yet", and the shelf carries a `FeatureFlags` kill switch.
+A future macOS that closes the hole shows up as a visible row rather than a basket that quietly
+stops appearing.
 
 **Nothing blocking may run on the main actor.** Building the CoreAudio process tap for the waveform
 blocks in `mach_msg` until the Audio Capture consent prompt is answered. Because it ran on the main
@@ -222,6 +235,46 @@ never fired — all silently, with no error anywhere.
 
 The tell: a detached-task canary logged while a MainActor canary did not. If MainActor tasks stop
 running, something is occupying the actor — sample the process and look for `mach_msg`.
+
+## The shelf uses a second window, deliberately
+
+The drop target is `DropZonePanel`, one per display, not a resized `NotchPanel`. That looks like an
+extra moving part until you try the obvious thing.
+
+`NotchPanel` is sized to the island *as it is now* for the reason in the next section — a window
+larger than the island swallows menu-bar clicks, and AppKit will not forward them. Growing it for a
+drag brings all of that straight back: a drag that ends anywhere else strands a large window over
+the menu bar for at least the 0.45 s shrink defer, and forever on a missed mouse-up. `hotZone` is
+also derived from `currentSize` precisely so hover cannot feed itself, and a drag-shaped reason to
+be large is a fourth input `currentSize` knows nothing about.
+
+Registering the island's hosting view for dragged types does not work either. `draggingEntered`
+only fires once the drag is already inside the window — which is 228×46 at the very top of the
+screen — and `hitTest` returns nil over most of it. You cannot grow on entry when entry requires
+having grown.
+
+So: a separate borderless panel one level above the notch, `alphaValue` 0 and `ignoresMouseEvents`
+at rest, which makes it transparent to drags and to the menu bar alike. It is armed by
+`DragWatcher` and disarmed from four places — mouse-up, a completed drop, the drag ending, and a
+`Heartbeat.fast` watchdog that fires the moment no mouse button is down. Over-calling `disarm()` is
+free. Under-calling it leaves a live window across the top 150 pt of the screen, and that is the
+worst bug this app could ship.
+
+Escape hatch, surfaced in Settings:
+
+```bash
+defaults write <bundle-id> shelf.enabled -bool NO && pkill -x Tyland
+```
+
+**A drop is always `.copy`, in every context, in both directions.** Accepting `.move` would mean
+dropping a document from the Desktop onto the notch deletes it from the Desktop; sourcing `.move`
+would mean dragging one into a Mail compose window does the same. `DropZoneView.operation(for:)` is
+pure and static so `--self-test` asserts it without a window.
+
+Items are stored as **bookmarks, not paths** — not for entitlement reasons (the app is not
+sandboxed) but because a bookmark follows a rename, which is exactly what a staging area has to
+survive. Resolution uses `[.withoutUI, .withoutMounting]`: without them a bookmark pointing at an
+offline network volume blocks whatever resolves it, and at launch that is the main actor.
 
 ## The window is sized to the island, not to its maximum
 
@@ -337,7 +390,8 @@ to be one service.
 Sources/App/        entry point, delegate, self-test, render harness
 Sources/Core/       activity model, media state, settings, heartbeat, private symbol lookup
 Sources/Droplets/   the Droplet protocol, the registry, and one file per feature
-Sources/Notch/      panel, geometry, shape, coordinator, island view
+Sources/Notch/      panel, geometry, shape, coordinator, island view, drop zone, basket
+Sources/Shelf/      shelf store, drag detection, shake detector, thumbnails
 Sources/Services/   audio, brightness, battery, media (+ applescript fallback), tap, calendar,
                     gestures, bluetooth, activities, downloads, routes, sound
 Sources/Settings/   the settings sidebar and one pane per droplet
