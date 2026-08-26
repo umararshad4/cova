@@ -384,6 +384,8 @@ func runSelfTests() {
 /// Everything that needs no display. Also the whole suite a headless CI runner can execute.
 @MainActor
 func runHeadlessSelfTests() {
+    runDropletRegistryTests()
+
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
     let flagPublicHex = flagKey.publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined()
@@ -622,4 +624,164 @@ func runHeadlessSelfTests() {
     )
     precondition(abandoned.finished == 0,
                  "deleting an already-stale placeholder must not ring the completion chime")
+}
+
+
+/// The droplet registry, checked structurally.
+///
+/// These are the assertions the registry makes cheap. Each one stands for a bug that used to be
+/// possible only at runtime, on someone else's Mac: a slot two features both withdraw, a `Pref`
+/// whose key string and key path drifted apart, a free-forever feature that quietly grew a pro
+/// gate, an onboarding prompt for a permission nothing uses any more.
+@MainActor
+func runDropletRegistryTests() {
+    let all = DropletRegistry.all
+    precondition(!all.isEmpty, "an empty registry means nothing ships")
+
+    // --- Ids are unique, and shaped like the log names and debugSkipServices tokens they become ---
+    precondition(Set(all.map(\.id)).count == all.count, "duplicate droplet id")
+    for droplet in all {
+        precondition(droplet.id.range(of: "^[a-z][A-Za-z0-9]*$", options: .regularExpression) != nil,
+                     "\(droplet.id): ids become Debug.log names and debugSkipServices tokens")
+        precondition(!droplet.title.isEmpty && !droplet.symbol.isEmpty && !droplet.summary.isEmpty,
+                     "\(droplet.id): a droplet with no description cannot be listed in Settings")
+    }
+
+    // --- Slots are owned by exactly one droplet ---
+    //
+    // Two owners means one can withdraw the other's card. That bug already happened once, when
+    // microphone and camera shared the "recording" slot and a closing mic stream turned the camera
+    // indicator off for the rest of the call.
+    var owner: [String: String] = [:]
+    for droplet in all {
+        for slot in droplet.slots {
+            precondition(owner[slot] == nil,
+                         "\(droplet.id) and \(owner[slot]!) both claim slot \(slot)")
+            owner[slot] = droplet.id
+        }
+    }
+
+    // --- Declared slots must be slots something can actually push ---
+    //
+    // A typo here withdraws nothing, silently, forever.
+    var known = Set([
+        Activity.volume(level: 0, muted: false), .brightness(level: 0), .keyboardBacklight(level: 0),
+        .power(.fullyCharged), .nowPlaying, .focus(name: "", symbol: ""),
+        .download(DownloadProgress(count: 0, receivedBytes: 0, totalBytes: nil)),
+    ].map(\.slot))
+    known.insert("device")
+    known.insert("route")
+    for kind in RecordingKind.allCases { known.insert(Activity.recording(kind).slot) }
+    for droplet in all {
+        for slot in droplet.slots {
+            precondition(known.contains(slot),
+                         "\(droplet.id) declares slot \(slot), which no Activity ever pushes")
+        }
+    }
+
+    // --- Kill switches are claimed at most once ---
+    var claimed = Set<String>()
+    for droplet in all {
+        guard let feature = droplet.killSwitch else { continue }
+        precondition(claimed.insert(feature.rawValue).inserted,
+                     "two droplets claim kill switch \(feature.rawValue)")
+    }
+
+    // --- dependsOn is acyclic and points inside the registry ---
+    for droplet in all {
+        var seen: Set<String> = [droplet.id]
+        var node = droplet.dependsOn
+        while let parent = node {
+            precondition(all.contains { $0 === parent },
+                         "\(droplet.id) depends on an unregistered droplet")
+            precondition(seen.insert(parent.id).inserted, "dependsOn cycle through \(parent.id)")
+            node = parent.dependsOn
+        }
+    }
+
+    // --- The free tier must never lose a free feature ---
+    //
+    // Encodes the README's Free/Pro table, so moving one of these behind the paywall is a failed
+    // build rather than a support thread.
+    let freeForever: Set<String> = [
+        "media", "battery", "bluetooth", "focus", "recording", "downloads",
+    ]
+    for droplet in all where freeForever.contains(droplet.id) {
+        precondition(!droplet.isPro,
+                     "\(droplet.id) is advertised as free forever but declares a pro gate")
+    }
+
+    // --- Every permission is wanted by someone ---
+    //
+    // A ratchet, not a snapshot. `awaitingConversion` lists the permissions still owned by a
+    // hand-wired service; it must shrink to empty as the conversion finishes, and a droplet that
+    // lands without declaring the permission it needs fails the build here. The other direction is
+    // true by the type system, so this is the half worth asserting.
+    let awaitingConversion: Set<Permission> = [.calendar, .location, .bluetooth, .camera, .audioCapture]
+    for permission in Permission.allCases where !awaitingConversion.contains(permission) {
+        precondition(!DropletRegistry.consumers(of: permission).isEmpty,
+                     "\(permission.rawValue) is offered in onboarding but no droplet uses it")
+    }
+    for permission in awaitingConversion {
+        precondition(DropletRegistry.consumers(of: permission).isEmpty,
+                     "\(permission.rawValue) now has a droplet — drop it from awaitingConversion")
+    }
+
+    // --- Pref: the key string and the key path must address the same preference ---
+    let suite = "tyland.selftest.droplets.\(ProcessInfo.processInfo.processIdentifier)"
+    let scratch = UserDefaults(suiteName: suite)!
+    let realStore = PreferenceStore.defaults
+    PreferenceStore.defaults = scratch
+    defer {
+        PreferenceStore.defaults = realStore
+        scratch.removePersistentDomain(forName: suite)
+    }
+
+    let probe = Settings()
+    let legacyKeys: Set<String> = [
+        "showNowPlaying", "showWaveform", "showBattery", "showBluetooth", "showFocus",
+        "showRecording", "showDownloads", "showCalendar", "showRoute", "lockScreenEnabled",
+    ]
+    for droplet in all {
+        scratch.removeObject(forKey: droplet.enabled.key)
+        probe[keyPath: droplet.enabled.path] = true
+        precondition(scratch.bool(forKey: droplet.enabled.key),
+                     "\(droplet.id): Pref key \"\(droplet.enabled.key)\" and its key path disagree")
+
+        // Historic names are grandfathered by name; everything new is prefixed with its id, so a
+        // droplet's preferences are greppable and a settings pane can be generated from them later.
+        if !legacyKeys.contains(droplet.enabled.key) {
+            precondition(droplet.enabled.key.hasPrefix(droplet.id + "."),
+                         "\(droplet.id): new preference keys must start with \"\(droplet.id).\"")
+        }
+    }
+
+    // --- setRunning is idempotent in both directions ---
+    //
+    // dryRun so the suite never spawns a Bluetooth thread or trips a TCC prompt on a CI runner.
+    let context = DropletContext(
+        islands: IslandGroup(),
+        settings: probe,
+        license: License.shared,
+        flags: FeatureFlags.shared,
+        sound: SoundService()
+    )
+    context.dryRun = true
+    for droplet in all { droplet.attach(to: context) }
+    for droplet in all {
+        droplet.setRunning(true)
+        droplet.setRunning(true)
+        precondition(droplet.isRunning, "\(droplet.id): a double start must be idempotent")
+        droplet.setRunning(false)
+        droplet.setRunning(false)
+        precondition(!droplet.isRunning, "\(droplet.id): a double stop must be idempotent")
+    }
+
+    // --- wants(): every axis must be able to withhold ---
+    for droplet in all { probe[keyPath: droplet.enabled.path] = false }
+    precondition(all.allSatisfy { !context.wants($0) },
+                 "a droplet the user switched off must never be wanted")
+    precondition(Permission.allCases.allSatisfy { permission in
+        !DropletRegistry.consumers(of: permission).contains { context.wants($0) }
+    }, "with every droplet off, onboarding must ask for nothing")
 }

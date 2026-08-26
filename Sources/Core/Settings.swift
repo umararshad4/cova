@@ -114,7 +114,9 @@ final class Settings: ObservableObject {
 
     @Published var launchAtLogin: Bool { didSet { applyLaunchAtLogin() } }
 
-    private init() {
+    /// Not private: `--self-test` builds a throwaway instance against a scratch defaults suite to
+    /// prove every droplet's `Pref` key string and key path address the same preference.
+    init() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 

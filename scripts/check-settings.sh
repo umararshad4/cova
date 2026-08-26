@@ -32,7 +32,13 @@ for base, _, files in os.walk(os.path.join(root, "Sources")):
         if not name.endswith(".swift"):
             continue
         path = os.path.join(base, name)
-        if os.path.basename(path) in ("Settings.swift", "SettingsView.swift"):
+        base_name = os.path.basename(path)
+        # The settings window does not count, and neither does a droplet's settings pane — for
+        # exactly the same reason. A pane living inside its droplet file would make every key that
+        # droplet shows look "read" even when nothing consumes it, which silently defeats the check
+        # below for every droplet-owned preference at once. Hence the rule in the droplet audit:
+        # logic in *Droplet.swift, UI in *Pane.swift.
+        if base_name in ("Settings.swift", "SettingsView.swift") or base_name.endswith("Pane.swift"):
             continue
         consumers.append(io.open(path, encoding="utf-8").read())
 body = "\n".join(consumers)
@@ -54,5 +60,53 @@ if dead:
     print("Wire them up or remove them from Settings.swift and the settings window.", file=sys.stderr)
     sys.exit(1)
 
-print(f"check-settings: {len(stored)} preferences, all consumed")
+# --- Droplet registry audit ---------------------------------------------------------------
+#
+# Three mechanical rules that keep the check above honest once features are registry-driven.
+
+pairs = dict(re.findall(r'@Stored\("([^"]+)"\)\s+var\s+(\w+)', src))
+
+droplet_dir = os.path.join(root, "Sources/Droplets")
+problems, keyed = [], set()
+for name in sorted(os.listdir(droplet_dir)) if os.path.isdir(droplet_dir) else []:
+    # The protocol itself is not a conformer.
+    if not name.endswith("Droplet.swift") or name in ("Droplet.swift",):
+        continue
+    text = io.open(os.path.join(droplet_dir, name), encoding="utf-8").read()
+
+    # Rule 1: exactly one Pref per droplet — the enable key. More than one is someone building a
+    # declarative preference schema, and a schema puts every key name in a consumer file with no
+    # read behind it, which is the second way to silently defeat the dead-preference check.
+    prefs = re.findall(r'Pref\(key:\s*"([^"]+)",\s*path:\s*\\(?:Settings)?\.(\w+)\)', text)
+    if len(prefs) != 1:
+        problems.append(f"{name}: expected exactly one Pref (the enable key), found {len(prefs)}")
+        continue
+    key, prop = prefs[0]
+
+    # Rule 2: the historic key string and the key path must name the same @Stored declaration.
+    # --self-test proves the same thing at runtime; this catches it without launching anything.
+    if pairs.get(key) != prop:
+        problems.append(f'{name}: Pref(key: "{key}") does not match `var {prop}` in Settings.swift')
+    keyed.add(key)
+
+    # Rule 3: no SwiftUI in a droplet file — see the consumer-filter comment above.
+    if re.search(r'\bsome View\b|\bAnyView\b|^import SwiftUI$', text, re.M):
+        problems.append(f"{name}: SwiftUI belongs in Sources/Settings/Panes/*Pane.swift, not here")
+
+registry_path = os.path.join(root, "Sources/Droplets/DropletRegistry.swift")
+if os.path.exists(registry_path):
+    registry = io.open(registry_path, encoding="utf-8").read()
+    registered = len(re.findall(r'^\s*\w+Droplet\(\),?\s*$', registry, re.M))
+    if registered != len(keyed):
+        problems.append(f"registry lists {registered} droplets but {len(keyed)} declare an enable Pref")
+else:
+    registered = 0
+
+if problems:
+    print("check-settings: droplet registry problems:", file=sys.stderr)
+    for problem in problems:
+        print("  - " + problem, file=sys.stderr)
+    sys.exit(1)
+
+print(f"check-settings: {len(stored)} preferences, all consumed; {registered} droplets, all keyed")
 PY

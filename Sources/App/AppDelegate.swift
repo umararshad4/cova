@@ -34,14 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: NSWindow?
     private var lockScreen: LockScreenController?
     private let sound = SoundService()
-    private let downloads = DownloadsService()
     private let routes = RouteService()
     private var runtime = RuntimePresentationState()
     private var presentationObservation: NSKeyValueObservation?
     private var hiddenWatch: Heartbeat.Token?
     private var settingsObservation: AnyCancellable?
     /// Which optional services are currently running, so toggling a widget on and off is idempotent.
+    /// Shrinks to nothing as each service becomes a `Droplet`, which tracks its own.
     private var running: Set<String> = []
+
+    /// Handed to every droplet once, at `startServices()`. `lazy` because it needs `islands`.
+    private lazy var context = DropletContext(
+        islands: islands, settings: settings, license: license, flags: flags, sound: sound
+    )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Before anything else can crash. Also picks up whatever the *last* run left behind.
@@ -112,8 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activities.stop()
         lockScreen?.stop()
         sound.stop()
-        downloads.stop()
         routes.stop()
+        for droplet in DropletRegistry.all { droplet.setRunning(false) }
         presentationObservation?.invalidate()
         presentationObservation = nil
         NotificationCenter.default.removeObserver(self)
@@ -236,6 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startServices() {
         Debug.log("startServices")
+        // Callbacks are wired at attach, not at start, so switching a widget off and on again
+        // cannot stack duplicate handlers.
+        for droplet in DropletRegistry.all { droplet.attach(to: context) }
+
         sound.isEnabled = settings.soundsEnabled
         sound.theme = settings.resolvedSoundTheme
         sound.volume = Float(settings.soundVolume)
@@ -325,19 +334,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.islands.withdraw(slot: Activity.recording(kind).slot)
             }
             if kind == .microphone { self.sound.play(active ? .micUnmute : .micMute) }
-        }
-
-        downloads.onProgress = { [weak self] progress in
-            guard let self else { return }
-            self.islands.each { $0.download = progress.count > 0 ? progress : nil }
-            if progress.count > 0 {
-                self.islands.push(.download(progress))
-            } else {
-                self.islands.withdraw(slot: "download")
-            }
-        }
-        downloads.onComplete = { [weak self] in
-            self?.sound.play(.downloadComplete)
         }
 
         bluetooth.onEvent = { [weak self] device in
@@ -484,10 +480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         routes.urgentMinutes = settings.routeUrgentMinutes
         routes.transportType = Self.transportType(settings.routeTransportType)
 
-        downloads.readBrowserTotals = settings.readBrowserDownloadTotals
-        // ~/Downloads is always watched; extra folders are Pro.
-        downloads.folders = pro(true) ? settings.downloadFolders.map { URL(fileURLWithPath: $0) } : []
-
         // Both are only read inside `start()`, so a change needs a real restart.
         let wantsFallback = !flags.isEnabled(.mediaHelper)
         if media.preferredApp != settings.musicApp || media.forceFallback != wantsFallback {
@@ -514,6 +506,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func reconcileServices() {
         let islands = self.islands
 
+        // `apply` before `setRunning` is load-bearing: a droplet's `apply` only restarts a running
+        // service, so on the first pass `start()` picks the config up instead of restarting.
+        for droplet in DropletRegistry.all where !droplet.managesOwnLifecycle {
+            droplet.apply(settings)
+            droplet.setRunning(context.wants(droplet))
+        }
+
         setRunning("media", settings.showNowPlaying && !Self.skip("media"),
                    start: { self.media.start() },
                    stop: { self.media.stop(); islands.each { $0.media = nil }; islands.withdraw(slot: "nowPlaying") })
@@ -530,12 +529,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                    start: { self.routes.start() },
                    stop: { self.routes.stop(); islands.withdraw(slot: "route") })
 
-        // These two are deferred at launch: the first read of ~/Downloads and IOBluetooth
-        // registration each block on their own consent prompt, and nothing else should wait.
-        setRunning("downloads", settings.showDownloads && !Self.skip("downloads"),
-                   start: { self.startDeferred("downloads", after: .milliseconds(300)) { self.downloads.start() } },
-                   stop: { self.downloads.stop(); islands.each { $0.download = nil }; islands.withdraw(slot: "download") })
-
+        // Deferred at launch: IOBluetooth registration blocks on its own consent prompt, and
+        // nothing else should wait.
         setRunning("bluetooth", settings.showBluetooth && !Self.skip("bluetooth"),
                    start: { self.startDeferred("bluetooth", after: .milliseconds(600)) { self.bluetooth.start() } },
                    stop: { self.bluetooth.stop(); islands.each { $0.device = nil }; islands.withdraw(slot: "device") })
