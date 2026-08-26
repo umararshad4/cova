@@ -1,30 +1,95 @@
 import SwiftUI
 
+/// The settings window.
+///
+/// Four fixed panes, one row per droplet, then Privacy and License. The droplet rows are generated
+/// from `DropletRegistry`, so a new feature appears here by being registered rather than by
+/// somebody remembering to add a toggle — which is how the old Widgets tab ended up as a list that
+/// had to be kept in step with the services by hand.
 struct SettingsView: View {
     @ObservedObject var settings = Settings.shared
     @ObservedObject var license = License.shared
     let geometry: NotchGeometry
 
+    @State private var route: SettingsRoute? = .general
     @State private var licenseKey = ""
     @State private var licenseError: String?
     @State private var activating = false
 
+    /// Built once. `DropletContext` needs an `IslandGroup`, and the settings window has no business
+    /// touching the real one — it only ever asks `blockedReason`, which reads licence and flags.
+    private let gate = DropletContext(
+        islands: IslandGroup(),
+        settings: .shared,
+        license: .shared,
+        flags: .shared,
+        sound: SoundService()
+    )
+
     var body: some View {
-        TabView {
-            general.tabItem { Label("General", systemImage: "gearshape") }
-            widgets.tabItem { Label("Widgets", systemImage: "square.grid.2x2") }
-            gestures.tabItem { Label("Gestures", systemImage: "hand.draw") }
-            sounds.tabItem { Label("Sounds", systemImage: "speaker.wave.2") }
-            notch.tabItem { Label("Notch", systemImage: "rectangle.topthird.inset.filled") }
-            privacy.tabItem { Label("Privacy", systemImage: "hand.raised") }
-            licenseTab.tabItem { Label("License", systemImage: "key") }
+        NavigationSplitView {
+            List(selection: $route) {
+                Label("General", systemImage: "gearshape").tag(SettingsRoute.general)
+                Label("Appearance", systemImage: "rectangle.topthird.inset.filled")
+                    .tag(SettingsRoute.appearance)
+                Label("Gestures", systemImage: "hand.draw").tag(SettingsRoute.gestures)
+                Label("Sounds", systemImage: "speaker.wave.2").tag(SettingsRoute.sounds)
+
+                Section("Droplets") {
+                    ForEach(DropletRegistry.ids, id: \.self) { id in
+                        if let droplet = DropletRegistry.droplet(id) {
+                            DropletRow(settings: settings, license: license, droplet: droplet,
+                                       blockedReason: gate.blockedReason(droplet))
+                                .tag(SettingsRoute.droplet(id))
+                        }
+                    }
+                }
+
+                Section {
+                    Label("Privacy", systemImage: "hand.raised").tag(SettingsRoute.privacy)
+                    Label("License", systemImage: "key").tag(SettingsRoute.license)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 208, ideal: 228, max: 280)
+        } detail: {
+            detail
         }
-        .frame(width: 460, height: 470)
+        .frame(width: 760, height: 520)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch route ?? .general {
+        case .general: general
+        case .appearance: appearance
+        case .gestures: gestures
+        case .sounds: sounds
+        case .privacy: privacy
+        case .license: licensePane
+        case .droplet(let id): dropletDetail(id)
+        }
+    }
+
+    @ViewBuilder
+    private func dropletDetail(_ id: String) -> some View {
+        if let droplet = DropletRegistry.droplet(id) {
+            Form {
+                DropletPaneHeader(
+                    droplet: droplet,
+                    blockedReason: gate.blockedReason(droplet),
+                    permissionStatus: { $0.status },
+                    openPermission: { $0.openSettingsPane() }
+                )
+                DropletPane.body(for: id, settings: settings)
+            }
+            .formStyle(.grouped)
+            .navigationTitle(droplet.title)
+        }
     }
 
     // MARK: - License
 
-    private var licenseTab: some View {
+    private var licensePane: some View {
         Form {
             Section {
                 LabeledContent("Status") { Text(statusText).foregroundStyle(.secondary) }
@@ -63,24 +128,33 @@ struct SettingsView: View {
                 }
             }
 
+            // Derived from the registry rather than restated, so a feature moving in or out of Pro
+            // cannot leave this list describing a product that no longer exists.
             Section("What Pro adds") {
                 proRow("Every display", "External monitors, all-displays mode — and therefore any "
                        + "Mac with no built-in display.")
-                proRow("Live audio waveform", "A real CoreAudio tap, not an animation.")
-                proRow("Calendar and leave-in time", "Upcoming events, and MapKit travel time to "
-                       + "the next one with an address.")
-                proRow("Lock screen widgets", "Experimental.")
+                ForEach(DropletRegistry.ids, id: \.self) { id in
+                    if let droplet = DropletRegistry.droplet(id), droplet.isPro {
+                        proRow(droplet.title, droplet.summary)
+                    }
+                }
                 proRow("Extra download folders", "Beyond ~/Downloads.")
             }
 
             Section {
-                Text("Everything else — Now Playing, every HUD, device battery, Focus and recording "
-                     + "indicators, gestures and sounds — is free forever, with no time limit.")
+                Text(freeSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .navigationTitle("License")
+    }
+
+    private var freeSummary: String {
+        let free = DropletRegistry.all.filter { !$0.isPro }.map(\.title)
+        return "Free forever, with no time limit: \(free.joined(separator: ", ")), every HUD, "
+            + "gestures and sounds."
     }
 
     private var statusText: String {
@@ -160,6 +234,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .navigationTitle("General")
     }
 
     private var displayHint: String {
@@ -174,164 +249,21 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Widgets
+    // MARK: - Appearance
 
-    private var widgets: some View {
-        Form {
-            Section("Music") {
-                Toggle("Now Playing", isOn: $settings.showNowPlaying)
-                Picker("Source", selection: $settings.musicApp) {
-                    Text("System (any player)").tag("system")
-                    Text("Apple Music").tag("music")
-                    Text("Spotify").tag("spotify")
-                }
-                .disabled(!settings.showNowPlaying)
-                Toggle("Live waveform", isOn: $settings.showWaveform)
-                    .disabled(!settings.showNowPlaying)
-            }
-
-            Section("Show in the island") {
-                Toggle("Battery and charging", isOn: $settings.showBattery)
-                Toggle("Bluetooth devices", isOn: $settings.showBluetooth)
-                Toggle("Focus", isOn: $settings.showFocus)
-                Toggle("Camera, mic and screen recording", isOn: $settings.showRecording)
-                Toggle("Downloads", isOn: $settings.showDownloads)
-                Toggle("Calendar", isOn: $settings.showCalendar)
-                Toggle("Leave-in time for events", isOn: $settings.showRoute)
-                    .disabled(!settings.showCalendar)
-                Toggle("Particle effects", isOn: $settings.showParticles)
-            }
-
-            Section("Battery") {
-                stepperRow("Warn below", value: $settings.lowBatteryThreshold,
-                           range: 5...50, step: 5, suffix: "%")
-                Toggle("Warn on low device battery", isOn: $settings.warnOnLowConnectBattery)
-                    .disabled(!settings.showBluetooth)
-                if settings.warnOnLowConnectBattery {
-                    stepperRow("Device warns below", value: $settings.deviceLowBatteryThreshold,
-                               range: 5...50, step: 5, suffix: "%")
-                        .disabled(!settings.showBluetooth)
-                }
-            }
-
-            Section("Calendar") {
-                stepperRow("Look ahead", value: $settings.calendarLookaheadHours,
-                           range: 1...72, step: 1, suffix: "h")
-                stepperRow("Show at most", value: $settings.calendarEventLimit,
-                           range: 1...10, step: 1, suffix: " events")
-            }
-            .disabled(!settings.showCalendar)
-
-            Section("Leave-in time") {
-                Picker("Travel by", selection: $settings.routeTransportType) {
-                    Text("Driving").tag("automobile")
-                    Text("Walking").tag("walking")
-                    Text("Transit").tag("transit")
-                }
-                stepperRow("Add buffer", value: $settings.routeBufferMinutes,
-                           range: 0...60, step: 5, suffix: " min")
-                stepperRow("Urgent below", value: $settings.routeUrgentMinutes,
-                           range: 1...60, step: 1, suffix: " min")
-            }
-            .disabled(!settings.showRoute || !settings.showCalendar)
-        }
-        .formStyle(.grouped)
-    }
-
-    // MARK: - Gestures
-
-    private var gestures: some View {
+    private var appearance: some View {
         Form {
             Section {
-                Toggle("Natural swipe direction", isOn: $settings.naturalMovement)
+                Toggle("Particle effects", isOn: $settings.showParticles)
                 Toggle("Tint with accent colour", isOn: $settings.useAccentColorOnGestures)
-            } footer: {
-                Text("Two fingers on the island: swipe down to open, up to close, "
-                     + "left and right to change track.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Sensitivity") {
-                LabeledContent("Swipe distance") {
-                    HStack {
-                        Slider(value: $settings.gestureThreshold, in: 6...48, step: 1)
-                        Text("\(Int(settings.gestureThreshold)) pt")
-                            .monospacedDigit()
-                            .frame(width: 54, alignment: .trailing)
-                    }
-                }
-                LabeledContent("Cooldown") {
-                    HStack {
-                        Slider(value: $settings.gestureCooldown, in: 0.1...1.5, step: 0.05)
-                        Text(String(format: "%.2fs", settings.gestureCooldown))
-                            .monospacedDigit()
-                            .frame(width: 54, alignment: .trailing)
-                    }
-                }
             }
 
             Section("How long HUDs stay") {
-                LabeledContent("Volume and brightness") {
-                    HStack {
-                        Slider(value: $settings.hudDismissDelay, in: 0.5...5, step: 0.1)
-                        Text(String(format: "%.1fs", settings.hudDismissDelay))
-                            .monospacedDigit()
-                            .frame(width: 54, alignment: .trailing)
-                    }
-                }
-                LabeledContent("Charging") {
-                    HStack {
-                        Slider(value: $settings.powerDismissDelay, in: 1...10, step: 0.5)
-                        Text(String(format: "%.1fs", settings.powerDismissDelay))
-                            .monospacedDigit()
-                            .frame(width: 54, alignment: .trailing)
-                    }
-                }
-                LabeledContent("Devices") {
-                    HStack {
-                        Slider(value: $settings.deviceDismissDelay, in: 1...10, step: 0.5)
-                        Text(String(format: "%.1fs", settings.deviceDismissDelay))
-                            .monospacedDigit()
-                            .frame(width: 54, alignment: .trailing)
-                    }
-                }
+                secondsRow("Volume and brightness", $settings.hudDismissDelay, 0.5...5, 0.1)
+                secondsRow("Charging", $settings.powerDismissDelay, 1...10, 0.5)
+                secondsRow("Devices", $settings.deviceDismissDelay, 1...10, 0.5)
             }
-        }
-        .formStyle(.grouped)
-    }
 
-    // MARK: - Sounds
-
-    private var sounds: some View {
-        Form {
-            Section {
-                Toggle("Sound effects", isOn: $settings.soundsEnabled)
-                Picker("Style", selection: $settings.soundTheme) {
-                    Text("Synthesised").tag(SoundTheme.synth.rawValue)
-                    Text("macOS system sounds").tag(SoundTheme.system.rawValue)
-                    Text("Silent").tag(SoundTheme.off.rawValue)
-                }
-                .disabled(!settings.soundsEnabled)
-
-                LabeledContent("Volume") {
-                    Slider(value: $settings.soundVolume, in: 0...1)
-                        .disabled(!settings.soundsEnabled)
-                }
-            }
-            Section {
-                Text("Synthesised cues are generated at runtime — no audio files are bundled.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    // MARK: - Notch
-
-    private var notch: some View {
-        Form {
             Section {
                 LabeledContent("Detected") {
                     Text(geometry.isPhysical ? "Physical notch" : "Synthetic (no notch on this Mac)")
@@ -361,6 +293,85 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .navigationTitle("Appearance")
+    }
+
+    // MARK: - Gestures
+
+    private var gestures: some View {
+        Form {
+            Section {
+                Toggle("Natural swipe direction", isOn: $settings.naturalMovement)
+            } footer: {
+                Text("Two fingers on the island: swipe down to open, up to close, "
+                     + "left and right to change track.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Sensitivity") {
+                LabeledContent("Swipe distance") {
+                    HStack {
+                        Slider(value: $settings.gestureThreshold, in: 6...48, step: 1)
+                        Text("\(Int(settings.gestureThreshold)) pt")
+                            .monospacedDigit()
+                            .frame(width: 54, alignment: .trailing)
+                    }
+                }
+                LabeledContent("Cooldown") {
+                    HStack {
+                        Slider(value: $settings.gestureCooldown, in: 0.1...1.5, step: 0.05)
+                        Text(String(format: "%.2fs", settings.gestureCooldown))
+                            .monospacedDigit()
+                            .frame(width: 54, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Gestures")
+    }
+
+    private func secondsRow(
+        _ title: String, _ value: Binding<Double>,
+        _ range: ClosedRange<Double>, _ step: Double
+    ) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: value, in: range, step: step)
+                Text(String(format: "%.1fs", value.wrappedValue))
+                    .monospacedDigit()
+                    .frame(width: 54, alignment: .trailing)
+            }
+        }
+    }
+
+    // MARK: - Sounds
+
+    private var sounds: some View {
+        Form {
+            Section {
+                Toggle("Sound effects", isOn: $settings.soundsEnabled)
+                Picker("Style", selection: $settings.soundTheme) {
+                    Text("Synthesised").tag(SoundTheme.synth.rawValue)
+                    Text("macOS system sounds").tag(SoundTheme.system.rawValue)
+                    Text("Silent").tag(SoundTheme.off.rawValue)
+                }
+                .disabled(!settings.soundsEnabled)
+
+                LabeledContent("Volume") {
+                    Slider(value: $settings.soundVolume, in: 0...1)
+                        .disabled(!settings.soundsEnabled)
+                }
+            }
+            Section {
+                Text("Synthesised cues are generated at runtime — no audio files are bundled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Sounds")
     }
 
     // MARK: - Privacy
@@ -371,14 +382,20 @@ struct SettingsView: View {
             // and permanent unless the app says so and points at the pane that fixes it.
             Section("Permissions") {
                 ForEach(Permission.allCases) { permission in
-                    LabeledContent(permission.title) {
-                        HStack(spacing: 8) {
-                            Text(permissionLabel(permission.status))
-                                .foregroundStyle(permissionColor(permission.status))
-                            Button("Open") { permission.openSettingsPane() }
-                                .buttonStyle(.link)
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent(permission.title) {
+                            HStack(spacing: 8) {
+                                Text(permissionLabel(permission.status))
+                                    .foregroundStyle(permissionColor(permission.status))
+                                Button("Open") { permission.openSettingsPane() }
+                                    .buttonStyle(.link)
+                            }
                         }
+                        Text(neededBy(permission))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 1)
                 }
                 Text("Tyland never asks for Accessibility or Input Monitoring. Its gestures are "
                      + "delivered by its own window, so they need no permission at all.")
@@ -387,43 +404,20 @@ struct SettingsView: View {
             }
 
             Section("What Tyland can see") {
-                capability("Audio", "The waveform taps system audio, and only while the waveform is "
-                           + "on screen. Sound is reduced to four loudness numbers on the audio "
-                           + "thread — never recorded, stored or sent anywhere.")
-                capability("Calendar", "Event titles, times and locations, to show what is next and "
-                           + "how long it takes to get there.")
-                capability("Location", "Only when an upcoming event has an address, to estimate "
-                           + "travel time. Nothing leaves this Mac.")
-                capability("Downloads", "File sizes in the folders you choose. Never file contents.")
-            }
-
-            Section("Watched folders") {
-                LabeledContent("Downloads") {
-                    Text("Always watched").foregroundStyle(.secondary)
-                }
-                ForEach(settings.downloadFolders, id: \.self) { path in
-                    HStack {
-                        Text(URL(fileURLWithPath: path).lastPathComponent)
-                        Spacer()
-                        Button("Remove") {
-                            settings.downloadFolders.removeAll { $0 == path }
-                        }
-                        .buttonStyle(.link)
+                // Filtered to what is actually switched on, so this reads as a description of this
+                // Mac rather than a brochure.
+                ForEach(Permission.allCases) { permission in
+                    if DropletRegistry.consumers(of: permission).contains(where: { gate.wants($0) }) {
+                        capability(permission.title, permission.reason)
                     }
-                    .help(path)
                 }
-                Button("Add folder…") { addDownloadFolder() }
-            }
-
-            Section("Downloads") {
-                Toggle("Read download sizes from browsers", isOn: $settings.readBrowserDownloadTotals)
-                Text("Chrome, Edge, Brave, Vivaldi and Opera record a download's total size in their "
-                     + "history database. Reading it is the only way to show an exact progress bar "
-                     + "for those browsers. Tyland reads three columns — file path, total bytes and "
-                     + "start time — and never URLs or browsing history. Turn this off and downloads "
-                     + "show an indeterminate ring instead.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !Permission.allCases.contains(where: { permission in
+                    DropletRegistry.consumers(of: permission).contains { gate.wants($0) }
+                }) {
+                    Text("Nothing you have switched on needs any permission at all.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section("Diagnostics") {
@@ -446,45 +440,17 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-            Section("Lock screen widgets") {
-                Toggle("Show widgets on the lock screen", isOn: $settings.lockScreenEnabled)
-                Text("Experimental. This uses undocumented window APIs and may break in any macOS "
-                     + "update. If the lock screen ever misbehaves, recover from Terminal:\n"
-                     + App.defaultsCommand("lockScreenEnabled", "-bool NO") + " && pkill -x Tyland")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                if settings.lockScreenEnabled {
-                    LabeledContent("Position") {
-                        HStack {
-                            Slider(value: $settings.lockScreenPosition, in: 0.5...0.9, step: 0.01)
-                            Text(String(format: "%.2f", settings.lockScreenPosition))
-                                .monospacedDigit()
-                                .frame(width: 46, alignment: .trailing)
-                        }
-                    }
-                }
-            }
         }
         .formStyle(.grouped)
+        .navigationTitle("Privacy")
     }
 
-    /// The app is not sandboxed, so a plain path is enough — no security-scoped bookmark needed.
-    /// macOS still gates the folder through TCC on first read, which is the honest behaviour.
-    private func addDownloadFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Watch"
-        panel.message = "Choose a folder to watch for downloads."
-        guard panel.runModal() == .OK else { return }
-        var folders = settings.downloadFolders
-        for url in panel.urls where !folders.contains(url.path) {
-            folders.append(url.path)
-        }
-        settings.downloadFolders = folders
+    /// Derived, not restated. `Permission.neededBy` was a second list that had to be kept in step
+    /// with the features it described, and silently wasn't.
+    private func neededBy(_ permission: Permission) -> String {
+        let wanted = DropletRegistry.consumers(of: permission).filter { gate.wants($0) }
+        guard !wanted.isEmpty else { return "Not needed by anything you have switched on." }
+        return "Needed by " + wanted.map(\.title).joined(separator: ", ") + "."
     }
 
     // MARK: - Pieces
@@ -512,21 +478,5 @@ struct SettingsView: View {
             Text(detail).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
-    }
-
-    private func stepperRow(
-        _ title: String,
-        value: Binding<Int>,
-        range: ClosedRange<Int>,
-        step: Int,
-        suffix: String
-    ) -> some View {
-        Stepper(value: value, in: range, step: step) {
-            LabeledContent(title) {
-                Text("\(value.wrappedValue)\(suffix)")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-        }
     }
 }
