@@ -7,6 +7,8 @@ import SwiftUI
 /// over the menu bar, and this app already has exactly one of those to worry about.
 struct SectionBar: View {
     @ObservedObject var coordinator: IslandCoordinator
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Grouped the way the panes group conceptually: content on the left, tools on the right.
     private static let groups: [[IslandCoordinator.Pane]] = [
@@ -30,17 +32,32 @@ struct SectionBar: View {
     }
 
     private func button(_ pane: IslandCoordinator.Pane) -> some View {
-        let selected = coordinator.expandedPane == pane
+        let isSelected = coordinator.expandedPane == pane
         return Button {
-            coordinator.expandedPane = pane
+            withAnimation(motion) { coordinator.expandedPane = pane }
         } label: {
             Image(systemName: pane.symbol)
                 .font(.system(size: 11, weight: .medium))
                 .frame(width: 24, height: 18)
-                .background(Capsule().fill(.white.opacity(selected ? 0.14 : 0)))
-                .foregroundStyle(.white.opacity(selected ? 0.95 : 0.5))
+                .background {
+                    // One pill, moved between buttons, rather than one per button fading in and
+                    // out — the difference between the selection sliding and it blinking.
+                    if isSelected {
+                        Capsule()
+                            .fill(.white.opacity(0.16))
+                            .matchedGeometryEffect(id: "sectionPill", in: selection)
+                    }
+                }
+                .foregroundStyle(.white.opacity(isSelected ? 0.95 : 0.5))
+                .scaleEffect(isSelected ? 1 : 0.94)
         }
         .buttonStyle(.plain)
         .help(pane.title)
+    }
+
+    private var motion: Animation {
+        reduceMotion
+            ? .easeOut(duration: 0.12)
+            : .spring(response: 0.34, dampingFraction: 0.78)
     }
 }

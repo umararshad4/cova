@@ -117,7 +117,7 @@ final class AudioService {
     private static func readVolume(_ device: AudioDeviceID) -> Float {
         guard device != AudioDeviceID(kAudioObjectUnknown) else { return 0 }
         var address = AudioObjectPropertyAddress(
-            mSelector: virtualMainVolume,
+            mSelector: Self.virtualMainVolume,
             mScope: kAudioDevicePropertyScopeOutput,
             mElement: kAudioObjectPropertyElementMain
         )
@@ -125,6 +125,45 @@ final class AudioService {
         var size = UInt32(MemoryLayout<Float32>.size)
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return 0 }
         return min(max(value, 0), 1)
+    }
+
+    /// Sets the system output volume. The mirror of `readVolume`, and the reason the lock screen
+    /// can carry a working slider rather than a decorative one.
+    ///
+    /// Not every output device has a settable main volume — some USB and HDMI devices expose none
+    /// at all — so this reports whether it took, and the slider hides itself when it did not.
+    @discardableResult
+    func setVolume(_ value: Float) -> Bool {
+        let device = Self.defaultOutputDevice()
+        guard device != AudioDeviceID(kAudioObjectUnknown) else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: Self.virtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(device, &address) else { return false }
+        var settable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue
+        else { return false }
+        var clamped = Float32(min(max(value, 0), 1))
+        return AudioObjectSetPropertyData(
+            device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &clamped
+        ) == noErr
+    }
+
+    /// Whether a volume slider would do anything on the current output device.
+    var volumeIsSettable: Bool {
+        let device = Self.defaultOutputDevice()
+        guard device != AudioDeviceID(kAudioObjectUnknown) else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: Self.virtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard AudioObjectHasProperty(device, &address) else { return false }
+        var settable: DarwinBoolean = false
+        guard AudioObjectIsPropertySettable(device, &address, &settable) == noErr else { return false }
+        return settable.boolValue
     }
 
     private static func readMuted(_ device: AudioDeviceID) -> Bool {

@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import QuartzCore
 import SwiftUI
 
 struct LockLifecycleState {
@@ -51,6 +53,10 @@ struct LockLifecycleState {
 @MainActor
 final class LockScreenController {
     private var panel: NSPanel?
+    /// Keeps the card the size of what is in it. Without this, a track starting *after* the screen
+    /// locked leaves the media block drawn into a card that was sized for no media — which reads as
+    /// the card being clipped, and is the obvious bug to ship here.
+    private var sizeObserver: AnyCancellable?
     private var space: UInt64 = 0
     private var connection: Int32 = 0
     private var watchdog: Task<Void, Never>?
@@ -81,10 +87,19 @@ final class LockScreenController {
         self.coordinator = coordinator
     }
 
-    /// A compact media card. macOS already draws the clock and date on the lock screen, so this
-    /// only carries what the system doesn't.
+    /// macOS already draws the clock and the date, so this carries only what the system does not.
+    ///
+    /// Sized to what is actually in it: the media block is the tall part, and a card that reserves
+    /// room for it while nothing is playing is a rectangle of empty space over the login window.
     private static func panelSize(for coordinator: IslandCoordinator) -> CGSize {
-        CGSize(width: 470, height: 92)
+        let hasMedia = coordinator.media?.hasTrack == true
+        let hasChips = coordinator.battery != nil
+            || coordinator.events.contains { $0.minutesAway >= 0 }
+        let sliders: CGFloat = coordinator.volumeIsSettable ? 63 : 39
+        return CGSize(
+            width: 560,
+            height: (hasMedia ? 132 : 0) + sliders + (hasChips ? 40 : 0)
+        )
     }
 
     /// Where the card's centre sits, as a fraction of screen height measured from the top.
@@ -248,10 +263,14 @@ final class LockScreenController {
         panel.level = NSWindow.Level(rawValue: Int(CGShieldingWindowLevel()))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         let host = LockScreenHostingView(rootView: LockScreenView(coordinator: coordinator))
-        host.controlsVisible = { [weak self] in
-            self?.coordinator.media?.hasTrack == true
-        }
+        // The sliders work with nothing playing, so the card is interactive whenever it is up.
+        host.controlsVisible = { true }
         panel.contentView = host
+
+        // objectWillChange fires before the value lands, so read it on the next turn.
+        sizeObserver = coordinator.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { self?.syncSize() }
+        }
 
         let size = Self.panelSize(for: coordinator)
         let frame = screen.frame
@@ -289,7 +308,28 @@ final class LockScreenController {
     }
 
     /// Idempotent — safe to call from the unlock notification, the watchdog, and `stop()`.
+    /// Re-frames the card when its content changes shape. Position is recomputed too, because the
+    /// card is centred on a fraction of screen height — growing it downward only would walk it off
+    /// the bottom of the screen over a few track changes.
+    private func syncSize() {
+        guard let panel, let screen = NSScreen.main else { return }
+        let size = Self.panelSize(for: coordinator)
+        guard size != panel.frame.size else { return }
+        let frame = screen.frame
+        let centreY = frame.maxY - frame.height * Self.verticalFraction
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.28
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(
+                CGRect(x: frame.midX - size.width / 2, y: centreY - size.height / 2,
+                       width: size.width, height: size.height),
+                display: true
+            )
+        }
+    }
+
     private func teardown() {
+        sizeObserver = nil
         watchdog?.cancel()
         watchdog = nil
 
@@ -326,8 +366,16 @@ final class LockScreenController {
 
 /// The current track, as a standalone card. No clock or date — macOS already draws those on the
 /// lock screen, and duplicating them put this panel straight on top of the system time.
+/// The lock screen card.
+///
+/// Deliberately still carries **no clock and no date**: macOS already draws both, and duplicating
+/// them put an earlier version of this card straight on top of the system time.
+///
+/// Everything else is here because the login window is the one place you cannot reach any of it —
+/// changing the volume, skipping a track or checking the battery otherwise means unlocking first.
 struct LockScreenView: View {
     @ObservedObject var coordinator: IslandCoordinator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var media: MediaState? {
         guard let media = coordinator.media, media.hasTrack else { return nil }
@@ -335,119 +383,284 @@ struct LockScreenView: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let media {
-                mediaCard(media)
-            } else if let download = coordinator.download {
-                downloadCard(download)
+                mediaRow(media)
+                Divider().overlay(.white.opacity(0.08)).padding(.horizontal, 18)
+            }
+            slidersRow
+            if !chips.isEmpty {
+                Divider().overlay(.white.opacity(0.08)).padding(.horizontal, 18)
+                chipsRow
             }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { LockCardBackground(tint: media?.accent ?? .accentColor, artwork: media?.artwork) }
+        .animation(motion, value: media?.artworkData)
+        .animation(motion, value: media?.isPlaying)
     }
 
-    private func mediaCard(_ media: MediaState) -> some View {
-        HStack(spacing: 12) {
-            Artwork(image: media.artwork, size: 52, cornerRadius: 10)
+    private var motion: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.82)
+    }
 
-            VStack(alignment: .leading, spacing: 3) {
+    // MARK: - Media
+
+    private func mediaRow(_ media: MediaState) -> some View {
+        HStack(spacing: 14) {
+            Artwork(image: media.artwork, size: 76, cornerRadius: 14)
+                .shadow(color: media.accent.opacity(0.5), radius: 14, y: 4)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
+                .id(media.artworkData)
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text(media.displayTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .lineLimit(1)
                 Text(media.artist)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.62))
                     .lineLimit(1)
 
-                // Display only — seeking by drag on the login window is not worth the extra
-                // interactive surface. The clock-driven value still needs periodic repaints.
-                TimelineView(.animation(minimumInterval: 0.5, paused: !media.isPlaying)) { _ in
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.18))
-                            Capsule().fill(media.accent)
-                                .frame(width: max(0, geo.size.width * media.progress))
-                        }
-                    }
-                }
-                .frame(height: 3)
-                .padding(.top, 2)
-
-                if let download = coordinator.download {
-                    HStack(spacing: 5) {
-                        Image(systemName: "arrow.down")
-                            .foregroundStyle(.blue)
-                        DownloadProgressBar(progress: download)
-                            .frame(height: 2.5)
-                        Text(download.compactLabel)
-                            .monospacedDigit()
-                    }
-                    .font(.system(size: 8, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
-                }
+                scrubber(media)
+                transport(media)
             }
-
-            HStack(spacing: 14) {
-                LockButton(symbol: "backward.fill", size: 13) {
-                    coordinator.mediaCommand?(.previous)
-                }
-                LockButton(symbol: media.isPlaying ? "pause.fill" : "play.fill", size: 17) {
-                    coordinator.mediaCommand?(.togglePlayPause)
-                }
-                LockButton(symbol: "forward.fill", size: 13) {
-                    coordinator.mediaCommand?(.next)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background { LockCardBackground(tint: media.accent) }
-    }
-
-    private func downloadCard(_ download: DownloadProgress) -> some View {
-        HStack(spacing: 12) {
-            DownloadProgressGlyph(progress: download, diameter: 42)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(download.count == 1 ? "Downloading" : "Downloading \(download.count) files")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                Text(download.summaryLabel)
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
-                DownloadProgressBar(progress: download)
-                    .frame(height: 3)
-            }
-
-            Text(download.compactLabel)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .monospacedDigit()
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background { LockCardBackground(tint: .blue) }
+        .padding(.top, 16)
+        .padding(.bottom, 12)
+    }
+
+    /// Elapsed, bar and remaining on one row, like the island's. Drag to seek: on the island this
+    /// is worth it, and on the lock screen it is worth *more* — there is no other way to scrub
+    /// without unlocking.
+    private func scrubber(_ media: MediaState) -> some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 0.2,
+                                paused: !media.isPlaying)) { _ in
+            HStack(spacing: 8) {
+                Text(Self.clock(media.liveElapsed))
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(width: 34, alignment: .leading)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.18))
+                        Capsule().fill(media.accent)
+                            .frame(width: max(0, geo.size.width * media.progress))
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onEnded { value in
+                                guard media.duration > 0, geo.size.width > 0 else { return }
+                                let fraction = min(max(value.location.x / geo.size.width, 0), 1)
+                                coordinator.mediaSeek?(fraction * media.duration)
+                            }
+                    )
+                }
+                .frame(height: 4)
+
+                Text("-" + Self.clock(max(media.duration - media.liveElapsed, 0)))
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(width: 38, alignment: .trailing)
+            }
+        }
+        .frame(height: 14)
+    }
+
+    private func transport(_ media: MediaState) -> some View {
+        HStack(spacing: 18) {
+            LockButton(symbol: "backward.fill", size: 14) {
+                coordinator.mediaCommand?(.previous)
+            }
+            LockButton(symbol: media.isPlaying ? "pause.fill" : "play.fill", size: 20) {
+                coordinator.mediaCommand?(.togglePlayPause)
+            }
+            LockButton(symbol: "forward.fill", size: 14) {
+                coordinator.mediaCommand?(.next)
+            }
+            Spacer(minLength: 0)
+            if let download = coordinator.download, download.count > 0 {
+                HStack(spacing: 5) {
+                    DownloadProgressGlyph(progress: download, diameter: 15)
+                    Text(download.compactLabel)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                .transition(.opacity)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let total = Int(max(seconds, 0))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    // MARK: - Sliders
+
+    /// Brightness and volume, the two things you most often want without unlocking.
+    private var slidersRow: some View {
+        VStack(spacing: 9) {
+            LockSlider(
+                symbol: "sun.max.fill",
+                value: coordinator.displayBrightness,
+                tint: .white
+            ) { coordinator.setBrightness?($0) }
+
+            if coordinator.volumeIsSettable {
+                LockSlider(
+                    symbol: coordinator.systemMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    value: coordinator.systemMuted ? 0 : coordinator.systemVolume,
+                    tint: .white
+                ) { coordinator.setVolume?($0) }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+    }
+
+    // MARK: - Chips
+
+    /// Ambient facts, only when there is something to say. An empty row of placeholders would be
+    /// worse than no row.
+    private var chips: [(symbol: String, text: String, tint: Color)] {
+        var result: [(String, String, Color)] = []
+        if let battery = coordinator.battery {
+            result.append((
+                battery.isCharging ? "bolt.fill" : "battery.75",
+                "\(battery.percent)%",
+                battery.isCharging ? .green : .white
+            ))
+        }
+        if let event = coordinator.events.first(where: { $0.minutesAway >= 0 }) {
+            result.append(("calendar", event.title, .white))
+        }
+        return result.map { (symbol: $0.0, text: $0.1, tint: $0.2) }
+    }
+
+    private var chipsRow: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
+                HStack(spacing: 5) {
+                    Image(systemName: chip.symbol)
+                        .font(.system(size: 10))
+                        .foregroundStyle(chip.tint)
+                    Text(chip.text)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(.white.opacity(0.08)))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 12)
+        .padding(.top, 2)
+    }
+}
+
+/// A slider you can drag anywhere along, not a knob you have to hit.
+///
+/// `Slider` is deliberately not used: it wants focus and a control tint, and on the login window a
+/// focusable control is the last thing anybody wants near the password field.
+private struct LockSlider: View {
+    let symbol: String
+    let value: Float
+    let tint: Color
+    let onChange: (Float) -> Void
+
+    @State private var dragging: Float?
+
+    private var shown: Float { dragging ?? value }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(tint.opacity(0.85))
+                .frame(width: 16)
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.15))
+                    Capsule()
+                        .fill(tint.opacity(0.9))
+                        .frame(width: max(6, geo.size.width * CGFloat(shown)))
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { drag in
+                            guard geo.size.width > 0 else { return }
+                            let next = Float(min(max(drag.location.x / geo.size.width, 0), 1))
+                            dragging = next
+                            onChange(next)
+                        }
+                        .onEnded { _ in dragging = nil }
+                )
+            }
+            .frame(height: 6)
+            .animation(.easeOut(duration: 0.12), value: shown)
+
+            Text("\(Int(shown * 100))")
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.45))
+                .frame(width: 24, alignment: .trailing)
+        }
     }
 }
 
 private struct LockCardBackground: View {
     let tint: Color
+    let artwork: NSImage?
+
+    private static let radius: CGFloat = 26
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.black.opacity(0.55))
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [tint.opacity(0.35), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            // The artwork itself, blurred past recognition and scaled well beyond the card, so the
+            // card takes its colour from what is playing rather than from a flat tint. Clipped
+            // first: a blur radius this large samples far outside the frame otherwise.
+            if let artwork {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 560, height: 260)
+                    .blur(radius: 48, opaque: true)
+                    .opacity(0.55)
+                    .clipped()
+            }
+
+            Rectangle().fill(.black.opacity(artwork == nil ? 0.62 : 0.42))
+
+            LinearGradient(
+                colors: [tint.opacity(0.28), .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            LinearGradient(
+                colors: [.white.opacity(0.07), .clear],
+                startPoint: .top,
+                endPoint: UnitPoint(x: 0.5, y: 0.5)
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                 .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
         }
+        .shadow(color: .black.opacity(0.5), radius: 22, y: 8)
+        .animation(.easeInOut(duration: 0.45), value: tint)
     }
 }
 
@@ -460,19 +673,15 @@ private struct LockCardBackground: View {
 private final class LockScreenHostingView<Content: View>: NSHostingView<Content> {
     var controlsVisible: () -> Bool = { true }
 
+    /// The card is now interactive across its whole face — sliders, scrubber and transport — so
+    /// hit testing admits the card rect rather than a trailing strip. What it must still never do
+    /// is claim anything *outside* the card: the panel is bigger than the drawn surface by its
+    /// shadow, and swallowing a click meant for the password field is the failure mode that
+    /// matters on this window above all others.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard controlsVisible() else { return nil }
-        // Width of the trailing strip the transport row occupies, plus a little slack.
-        // A `static let` is not allowed on a generic type, so it lives here.
-        let controlsWidth: CGFloat = 140
         let local = superview.map { convert(point, from: $0) } ?? point
-        let controls = CGRect(
-            x: bounds.maxX - controlsWidth,
-            y: bounds.minY,
-            width: controlsWidth,
-            height: bounds.height
-        )
-        return controls.contains(local) ? super.hitTest(point) : nil
+        return bounds.insetBy(dx: 2, dy: 2).contains(local) ? super.hitTest(point) : nil
     }
 }
 

@@ -79,7 +79,26 @@ spread to the card edges.
 radius 10 · 20pt app icon · 11pt semibold title · 9.5pt secondary app name · 10.5pt body, 2-line
 clamp · relative time trailing 9.5pt · circular ✕ dismiss on hover.
 
+## Lock screen
+
+| | |
+|---|---|
+| Card | 560 wide, height from content (132 media + 39/63 sliders + 40 chips), radius 26 |
+| Backdrop | the artwork itself, `blur(48, opaque:)`, 55% — the card takes its colour from the track |
+| Scrim | black 42% over artwork, 62% without |
+| Artwork | 76pt, radius 14, accent shadow `r22 y4` |
+| Title / artist | 16pt semibold / 12pt at 62% |
+| Scrubber | `0:18 — bar — -3:37`, mono 10pt, drag anywhere to seek |
+| Transport | back · play/pause (20pt) · forward, spring press at `stiffness 520 / damping 22` |
+| Sliders | brightness and volume, 6pt capsules, drag anywhere; volume hidden when the output has none |
+| Chips | battery and next event, capsule `white 8%`, 11pt |
+
+No clock, no date: macOS draws both, and an earlier version put this card straight on top of the
+system time.
+
 ## Motion
+
+Implemented, not aspirational — the list below is what the code actually does.
 
 Inherits Tyland's existing springs (`ALCOVE_UI_SPEC.md`): expand `response 0.42 / damping 0.82`,
 collapse `0.32 / 0.9`. New:
@@ -90,6 +109,20 @@ collapse `0.32 / 0.9`. New:
 | Drop zone arm | fade in 0.14s, no scale — it must not draw attention away from the drag |
 | Basket appear | fade 0.14s + spring scale 0.75→1.0 (`0.3 / 0.7`); straight 0.1s fade under Reduce Motion |
 | Card catch | scale 1.0 → 0.92 → 1.0 over 0.2s |
+| Section pill | one `matchedGeometryEffect` pill that *slides* between buttons, spring `0.34 / 0.78` |
+| Widget grid | rows arrive staggered 40 ms apart, `scale 0.94 + opacity`, spring `0.36 / 0.82` |
+| Shelf tile | in `scale 0.7`, out `scale 0.85`, spring `0.34 / 0.74`; hover lift 1.04 |
+| Clipboard card | hover lift 1.025, spring `0.26 / 0.72` |
+| Lock card resize | 0.28 s ease-out on the window frame, re-centred on the same fraction |
+| Lock artwork | crossfades on track change, 0.45 s ease-in-out on the tint |
+
+**The window is held still while expanded.** Sizing it per-pane meant every switch resized an
+`NSWindow`, and a window frame cannot be interpolated alongside a SwiftUI animation — so each switch
+snapped. The panel now grows to the largest pane on expansion and the island animates inside it,
+which is the same model the collapsed island already used. Collapsed, it still tracks the island
+exactly, which is what keeps the menu bar clickable.
+
+Every animation above is paired with a `reduceMotion` branch that degrades to a short fade.
 
 ## Non-goals
 

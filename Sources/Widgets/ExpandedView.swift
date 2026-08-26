@@ -65,6 +65,14 @@ struct ExpandedView: View {
                     WindowsPanel(droplet: DropletRegistry.windows)
                 }
             }
+            // Keyed on the pane so SwiftUI treats a switch as a replacement rather than trying to
+            // diff two structurally unrelated trees — which is what made it snap.
+            .id(coordinator.expandedPane)
+            .transition(.asymmetric(
+                insertion: .opacity.combined(with: .offset(y: 6)),
+                removal: .opacity
+            ))
+            .animation(.easeOut(duration: 0.18), value: coordinator.expandedPane)
             .padding(.horizontal, 16)
             .padding(.top, 8)
 

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// The tray: everything parked on the shelf, as draggable tiles.
 struct ShelfPanel: View {
     @ObservedObject var store: ShelfStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -17,9 +18,21 @@ struct ShelfPanel: View {
                     HStack(spacing: 8) {
                         ForEach(store.items) { item in
                             ShelfTile(item: item, store: store)
+                                // A dropped file lands rather than appears, and a removed one
+                                // collapses rather than blinking out.
+                                .transition(.asymmetric(
+                                    insertion: .scale(scale: 0.7).combined(with: .opacity),
+                                    removal: .scale(scale: 0.85).combined(with: .opacity)
+                                ))
                         }
                     }
                     .padding(.horizontal, 1)
+                    .animation(
+                        reduceMotion
+                            ? .easeOut(duration: 0.14)
+                            : .spring(response: 0.34, dampingFraction: 0.74),
+                        value: store.items.map(\.id)
+                    )
                 }
                 .frame(height: 88)
             }
@@ -112,6 +125,9 @@ struct ShelfTile: View {
             ShelfDragSource(item: item, store: store)
         }
         .contentShape(Rectangle())
+        .scaleEffect(hovering ? 1.04 : 1)
+        .animation(.spring(response: 0.26, dampingFraction: 0.7), value: hovering)
+        .animation(.spring(response: 0.3, dampingFraction: 0.72), value: isSelected)
         .onHover { hovering = $0 }
         .onTapGesture { toggleSelection() }
         .contextMenu { menu }

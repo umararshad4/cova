@@ -116,6 +116,28 @@ func renderUIStates(to directory: String) {
         $0.push(.shelf(count: 3))
     }
 
+    // The lock screen is its own window on its own CGS Space, so it renders standalone too — and
+    // it is the one surface that is otherwise only inspectable by locking the Mac.
+    let locked = IslandCoordinator(geometry: geometry, shelf: ShelfStore(directory: scratch))
+    locked.media = media
+    locked.battery = .init(percent: 68, isCharging: true, isPluggedIn: true, isCharged: false)
+    locked.events = events
+    locked.displayBrightness = 0.72
+    locked.systemVolume = 0.35
+    locked.volumeIsSettable = true
+    renderStandalone("12-lock-screen", CGSize(width: 560, height: 235), to: dir) {
+        AnyView(LockScreenView(coordinator: locked).padding(6))
+    }
+
+    let quiet = IslandCoordinator(geometry: geometry, shelf: ShelfStore(directory: scratch))
+    quiet.battery = .init(percent: 41, isCharging: false, isPluggedIn: false, isCharged: false)
+    quiet.displayBrightness = 0.5
+    quiet.systemVolume = 0.6
+    quiet.volumeIsSettable = true
+    renderStandalone("13-lock-screen-quiet", CGSize(width: 560, height: 115), to: dir) {
+        AnyView(LockScreenView(coordinator: quiet).padding(6))
+    }
+
     // The drop overlay and the basket are their own windows, so they render standalone rather than
     // through a coordinator.
     renderStandalone("10-drop-zone", CGSize(width: 300, height: 140), to: dir) {

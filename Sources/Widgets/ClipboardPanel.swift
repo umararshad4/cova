@@ -156,6 +156,9 @@ struct ClipboardCard: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
+        .scaleEffect(hovering ? 1.025 : 1)
+        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: hovering)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: confirmed)
         .onHover { hovering = $0 }
         .onTapGesture(perform: onUse)
         .contextMenu { menu }

@@ -186,6 +186,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.onPresentationChange = { DropletRegistry.presentationDidChange() }
         coordinator.mediaCommand = { command in DropletRegistry.media.send(command) }
         coordinator.mediaSeek = { seconds in DropletRegistry.media.seek(to: seconds) }
+        coordinator.setVolume = { [weak self] level in self?.audio.setVolume(level) }
+        coordinator.setBrightness = { [weak self] level in
+            self?.brightness.setDisplayBrightness(level)
+        }
+        coordinator.volumeIsSettable = audio.volumeIsSettable
+        coordinator.displayBrightness = brightness.displayBrightness
 
         gestures.onSwipeDown = { coordinator.isExpanded ? () : coordinator.toggle() }
         gestures.onSwipeUp = { coordinator.collapse() }
@@ -213,12 +219,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         audio.onChange = { [weak self] level, muted in
             guard let self else { return }
             self.islands.push(.volume(level: level, muted: muted))
+            self.islands.each {
+                $0.systemVolume = level
+                $0.systemMuted = muted
+            }
             self.sound.play(.volumeTick)
         }
         audio.start()
 
         brightness.onDisplayChange = { [weak self] level in
             self?.islands.push(.brightness(level: level))
+            self?.islands.each { $0.displayBrightness = level }
         }
         brightness.onKeyboardChange = { [weak self] level in
             self?.islands.push(.keyboardBacklight(level: level))

@@ -6,6 +6,8 @@ struct HomePanel: View {
     @ObservedObject var coordinator: IslandCoordinator
     @ObservedObject var settings = Settings.shared
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var editing = false
     @State private var draft: ShelfLayout?
 
@@ -70,11 +72,25 @@ struct HomePanel: View {
                             index: rowIndex,
                             onRemove: { remove(slot.widget) }
                         )
+                        // Rows arrive one after another rather than all at once. 40 ms is enough
+                        // to read as the grid assembling and short enough that the last card is
+                        // there before anyone could have moved the pointer to it.
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 0.94).combined(with: .opacity)
+                                .animation(appear.delay(Double(rowIndex) * 0.04)),
+                            removal: .scale(scale: 0.94).combined(with: .opacity)
+                                .animation(.easeOut(duration: 0.14))
+                        ))
                     }
                 }
             }
         }
+        .animation(appear, value: visibleSlots.map(\.widget))
         .onLongPressGesture(minimumDuration: 0.45) { beginEditing() }
+    }
+
+    private var appear: Animation {
+        reduceMotion ? .easeOut(duration: 0.14) : .spring(response: 0.36, dampingFraction: 0.82)
     }
 
     private var empty: some View {

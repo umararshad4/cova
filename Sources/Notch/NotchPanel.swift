@@ -176,8 +176,18 @@ final class NotchPanel: NSPanel {
 
     // MARK: - Sizing
 
+    /// While expanded the window is sized to the **largest** pane, not the current one.
+    ///
+    /// Sizing it per-pane meant every switch between Widgets, Shelf and Clipboard resized the
+    /// window, and an `NSWindow` frame change cannot be interpolated alongside a SwiftUI animation
+    /// — so each switch snapped. Holding the window still and letting the island animate inside it
+    /// is the same model the collapsed island already uses, and it is the whole reason pane changes
+    /// are smooth rather than steppy. Collapsed, it still tracks the island exactly, which is what
+    /// keeps the menu bar clickable.
     private func windowSize() -> CGSize {
-        let island = coordinator.currentSize
+        let island = coordinator.isExpanded
+            ? IslandCoordinator.maxExpandedSize
+            : coordinator.currentSize
         return CGSize(
             width: island.width + Self.filletSlack * 2,
             height: island.height + Self.filletSlack
@@ -186,7 +196,7 @@ final class NotchPanel: NSPanel {
 
     /// Pre-emptively size the window for the expanded island, synchronously.
     private func growForExpansion() {
-        let island = coordinator.expandedSize
+        let island = IslandCoordinator.maxExpandedSize
         let target = CGSize(
             width: island.width + Self.filletSlack * 2,
             height: island.height + Self.filletSlack

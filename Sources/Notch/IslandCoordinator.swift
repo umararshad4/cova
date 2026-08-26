@@ -72,6 +72,19 @@ final class IslandCoordinator: ObservableObject {
     var mediaCommand: ((MediaCommand) -> Void)?
     var mediaSeek: ((Double) -> Void)?
 
+    /// Live system levels. The HUD activities are transient by design, but the lock screen needs a
+    /// resident value to draw a slider at — a card that only knows the volume for 1.4 seconds after
+    /// somebody changed it is not a card you can put a slider on.
+    @Published var systemVolume: Float = 0
+    @Published var systemMuted = false
+    @Published var displayBrightness: Float = 0
+    /// Some USB and HDMI outputs expose no settable main volume at all, so the slider hides rather
+    /// than sitting there doing nothing.
+    @Published var volumeIsSettable = false
+
+    var setVolume: ((Float) -> Void)?
+    var setBrightness: ((Float) -> Void)?
+
     /// Which face the expanded island is showing.
     ///
     /// `auto` is the historic behaviour — whatever `ExpandedView` picks from what is live. The

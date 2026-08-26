@@ -141,6 +141,14 @@ func runSelfTests() {
         c.expandedPane = pane
         precondition(c.panelSize.width >= c.currentSize.width, "panel narrower than pane \(pane)")
         precondition(c.panelSize.height >= c.currentSize.height, "panel shorter than pane \(pane)")
+        // And no pane may exceed the size the window is actually grown to on expansion. An
+        // NSWindow frame cannot be interpolated alongside a SwiftUI animation, so the window is
+        // held at the largest pane and the island animates inside it — a pane bigger than that
+        // would be clipped by the window itself, which no amount of SwiftUI can animate around.
+        precondition(IslandCoordinator.maxExpandedSize.width >= c.currentSize.width,
+                     "pane \(pane) is wider than maxExpandedSize")
+        precondition(IslandCoordinator.maxExpandedSize.height >= c.currentSize.height,
+                     "pane \(pane) is taller than maxExpandedSize")
     }
     c.expandedPane = .auto
     c.collapse()
