@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import MapKit
 import SwiftUI
 
 struct RuntimePresentationState {
@@ -19,9 +18,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let audio = AudioService()
     private let brightness = BrightnessService()
-    private let media = MediaService()
-    private let tap = AudioTapService()
-    private let calendar = CalendarService()
     private let activities = ActivityService()
     private let settings = Settings.shared
     private let license = License.shared
@@ -32,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: NSWindow?
     private var lockScreen: LockScreenController?
     private let sound = SoundService()
-    private let routes = RouteService()
     private var runtime = RuntimePresentationState()
     private var presentationObservation: NSKeyValueObservation?
     private var hiddenWatch: Heartbeat.Token?
@@ -107,13 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         audio.stop()
         brightness.stop()
-        media.stop()
-        tap.stop()
-        calendar.stop()
         activities.stop()
         lockScreen?.stop()
         sound.stop()
-        routes.stop()
         for droplet in DropletRegistry.all { droplet.setRunning(false) }
         presentationObservation?.invalidate()
         presentationObservation = nil
@@ -196,14 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = island.coordinator
         let gestures = island.gestures
 
-        coordinator.onPresentationChange = { [weak self] in self?.reconcileAudioTap() }
-        coordinator.mediaCommand = { [weak self] command in self?.media.send(command) }
-        coordinator.mediaSeek = { [weak self] seconds in self?.media.seek(to: seconds) }
+        coordinator.onPresentationChange = { DropletRegistry.presentationDidChange() }
+        coordinator.mediaCommand = { command in DropletRegistry.media.send(command) }
+        coordinator.mediaSeek = { seconds in DropletRegistry.media.seek(to: seconds) }
 
         gestures.onSwipeDown = { coordinator.isExpanded ? () : coordinator.toggle() }
         gestures.onSwipeUp = { coordinator.collapse() }
-        gestures.onSwipeLeft = { [weak self] in self?.media.send(.next) }
-        gestures.onSwipeRight = { [weak self] in self?.media.send(.previous) }
+        gestures.onSwipeLeft = { DropletRegistry.media.send(.next) }
+        gestures.onSwipeRight = { DropletRegistry.media.send(.previous) }
         gestures.naturalMovement = settings.naturalMovement
         gestures.threshold = CGFloat(settings.gestureThreshold)
         gestures.cooldown = settings.gestureCooldown
@@ -220,17 +211,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private static func skip(_ name: String) -> Bool { skipped.contains(name) }
 
-    /// The paid tier, expressed as one seam beside `skip`.
-    ///
-    /// Gating happens here — at the point a service is *started* — and never in the views. A view
-    /// that has no coordinator field renders nothing already, so not starting the service is
-    /// sufficient, and it means there is exactly one place to audit when the paywall goes live.
-    ///
-    /// While `License.bypassGate` is true this is the identity function.
+    /// The last hand-written gate. `DropletContext.wants(_:)` covers every registered feature;
+    /// the lock screen is not one, because its lifecycle is a state machine rather than a boolean.
     private func pro(_ wanted: Bool) -> Bool { wanted && license.isPro }
 
-    /// A feature is live only if the user wants it, the licence allows it, and no remote flag has
-    /// switched it off after an Apple update broke it. Fails open on every axis but the licence.
     private func live(_ wanted: Bool, _ feature: FeatureFlags.Feature) -> Bool {
         wanted && flags.isEnabled(feature)
     }
@@ -260,45 +244,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.islands.push(.keyboardBacklight(level: level))
         }
         if !Self.skip("brightness") { brightness.start() }
-
-        tap.onLevels = { [weak self] levels in
-            self?.islands.setLevels(levels)
-        }
-
-        media.onUpdate = { [weak self] state in
-            guard let self else { return }
-            self.islands.each { $0.media = state }
-            // The island carries music only while there is a track to show.
-            if state.hasTrack {
-                self.islands.push(.nowPlaying)
-            } else {
-                self.islands.withdraw(slot: "nowPlaying")
-            }
-            self.reconcileAudioTap()
-        }
-        media.preferredApp = settings.musicApp
-
-        calendar.onChange = { [weak self] events in
-            guard let self else { return }
-            // The debug seed must survive the first real fetch, which fires after launch and
-            // would otherwise overwrite it with an empty list on a machine with no calendar.
-            let seeded = UserDefaults.standard.bool(forKey: "debugDemoEvents")
-                ? CalendarPanel.demoEvents : events
-            self.islands.each { $0.events = seeded }
-            self.routes.upcomingEvents = events
-        }
-
-        routes.onAuthorizationChange = { status in
-            Debug.log("route: location authorization now \(status.rawValue)")
-        }
-        routes.onChange = { [weak self] estimate in
-            guard let self else { return }
-            if let estimate {
-                self.islands.push(.route(estimate))
-            } else {
-                self.islands.withdraw(slot: "route")
-            }
-        }
 
         activities.onFocus = { [weak self] name, symbol in
             guard let self else { return }
@@ -436,32 +381,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             island.gestures.cooldown = settings.gestureCooldown
         }
 
-        calendar.lookaheadHours = settings.calendarLookaheadHours
-        calendar.eventLimit = settings.calendarEventLimit
-
-        routes.bufferMinutes = settings.routeBufferMinutes
-        routes.urgentMinutes = settings.routeUrgentMinutes
-        routes.transportType = Self.transportType(settings.routeTransportType)
-
-        // Both are only read inside `start()`, so a change needs a real restart.
-        let wantsFallback = !flags.isEnabled(.mediaHelper)
-        if media.preferredApp != settings.musicApp || media.forceFallback != wantsFallback {
-            media.preferredApp = settings.musicApp
-            media.forceFallback = wantsFallback
-            if running.contains("media") { media.restart() }
-        }
-
         refreshStatusItem()
         reconcileServices()
         refreshPresentation()
-    }
-
-    private static func transportType(_ raw: String) -> MKDirectionsTransportType {
-        switch raw {
-        case "walking": return .walking
-        case "transit": return .transit
-        default: return .automobile
-        }
     }
 
     /// Starts and stops the optional services to match the Widgets tab. Turning a widget off also
@@ -475,18 +397,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             droplet.apply(settings)
             droplet.setRunning(context.wants(droplet))
         }
-
-        setRunning("media", settings.showNowPlaying && !Self.skip("media"),
-                   start: { self.media.start() },
-                   stop: { self.media.stop(); islands.each { $0.media = nil }; islands.withdraw(slot: "nowPlaying") })
-
-        setRunning("calendar", pro(settings.showCalendar) && !Self.skip("calendar"),
-                   start: { self.calendar.start() },
-                   stop: { self.calendar.stop(); islands.each { $0.events = [] }; self.routes.upcomingEvents = [] })
-
-        setRunning("routes", live(pro(settings.showCalendar && settings.showRoute), .routes) && !Self.skip("routes"),
-                   start: { self.routes.start() },
-                   stop: { self.routes.stop(); islands.withdraw(slot: "route") })
 
         // The lock screen is the feature most likely to need switching off remotely: it uses
         // private CGS Space APIs and a bad macOS interaction can put a window over the login field.
@@ -543,11 +453,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !islands.isEmpty else { return }
         if runtime.isHidden { islands.collapse() }
         islands.each { $0.effectsActive = runtime.effectsActive }
+        context.effectsActive = runtime.effectsActive
         islands.setVisible(!runtime.isHidden)
         if !Self.skip("activities") {
             activities.setPollingEnabled(runtime.effectsActive)
         }
-        reconcileAudioTap()
+        DropletRegistry.presentationDidChange()
         watchWhileHidden()
         Debug.log(
             "runtime: hidden=\(runtime.isHidden) fullscreen=\(runtime.isFullScreen) "
@@ -575,18 +486,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// run whenever a track was playing — including while the island was expanded (album art, no
     /// waveform), while a volume HUD or a download covered Now Playing, and while the island was
     /// bare. Gate it on what is actually on screen instead; it is the cheapest energy win here.
-    private func reconcileAudioTap() {
-        guard !islands.isEmpty else { return }
-        // One tap feeds every island, so it runs while *any* of them is drawing a waveform.
-        if runtime.effectsActive, media.state.isPlaying, live(pro(settings.showWaveform), .audioTap),
-           islands.anyWaveformVisible {
-            tap.start()
-        } else {
-            tap.stop()
-            islands.setLevels([])
-        }
-    }
-
     /// A display was attached, removed, or rearranged. Also the retry path if no screen was
     /// resolvable at launch, which is how a login-item start on a sleeping display recovers.
     @objc private func screensChanged() {

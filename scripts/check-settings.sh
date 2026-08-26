@@ -96,7 +96,13 @@ for name in sorted(os.listdir(droplet_dir)) if os.path.isdir(droplet_dir) else [
 registry_path = os.path.join(root, "Sources/Droplets/DropletRegistry.swift")
 if os.path.exists(registry_path):
     registry = io.open(registry_path, encoding="utf-8").read()
-    registered = len(re.findall(r'^\s*\w+Droplet\(\),?\s*$', registry, re.M))
+    # Count the entries of `all`, not constructor calls: a few droplets are named `static let`s
+    # because others need them by concrete type, so they appear in the list as bare identifiers.
+    listed = re.search(r'static let all: \[any Droplet\] = \[(.*?)\n    \]', registry, re.S)
+    registered = len([
+        line for line in (listed.group(1).splitlines() if listed else [])
+        if line.strip() and not line.strip().startswith("//")
+    ])
     if registered != len(keyed):
         problems.append(f"registry lists {registered} droplets but {len(keyed)} declare an enable Pref")
 else:

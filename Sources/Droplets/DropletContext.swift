@@ -31,6 +31,10 @@ final class DropletContext {
         self.sound = sound
     }
 
+    /// Tell every droplet the island's presentation may have changed. Called by `AppDelegate` on
+    /// visibility and expansion changes, and by `MediaDroplet` when playback starts or stops.
+    func presentationChanged() { DropletRegistry.presentationDidChange() }
+
     /// Diagnostic hook, driven by `defaults write <bundle-id> debugSkipServices "a,b"`.
     /// Env vars do not survive LaunchServices, so this has to come from defaults.
     static let skipped: Set<String> = Set(
