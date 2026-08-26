@@ -4,6 +4,8 @@
 /// onboarding's permission list — reads this instead.
 enum DropletRegistry {
     @MainActor static let all: [any Droplet] = [
+        BatteryDroplet(),
+        BluetoothDroplet(),
         DownloadsDroplet(),
     ]
 

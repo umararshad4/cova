@@ -717,7 +717,7 @@ func runDropletRegistryTests() {
     // hand-wired service; it must shrink to empty as the conversion finishes, and a droplet that
     // lands without declaring the permission it needs fails the build here. The other direction is
     // true by the type system, so this is the half worth asserting.
-    let awaitingConversion: Set<Permission> = [.calendar, .location, .bluetooth, .camera, .audioCapture]
+    let awaitingConversion: Set<Permission> = [.calendar, .location, .camera, .audioCapture]
     for permission in Permission.allCases where !awaitingConversion.contains(permission) {
         precondition(!DropletRegistry.consumers(of: permission).isEmpty,
                      "\(permission.rawValue) is offered in onboarding but no droplet uses it")

@@ -19,11 +19,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let audio = AudioService()
     private let brightness = BrightnessService()
-    private let battery = BatteryService()
     private let media = MediaService()
     private let tap = AudioTapService()
     private let calendar = CalendarService()
-    private let bluetooth = BluetoothService()
     private let activities = ActivityService()
     private let settings = Settings.shared
     private let license = License.shared
@@ -109,11 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         audio.stop()
         brightness.stop()
-        battery.stop()
         media.stop()
         tap.stop()
         calendar.stop()
-        bluetooth.stop()
         activities.stop()
         lockScreen?.stop()
         sound.stop()
@@ -265,20 +261,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !Self.skip("brightness") { brightness.start() }
 
-        battery.onChange = { [weak self] state in
-            self?.islands.each { $0.battery = state }
-        }
-        battery.onEvent = { [weak self] event in
-            guard let self else { return }
-            self.islands.push(.power(event))
-            switch event {
-            case .pluggedIn: self.sound.play(.plugIn)
-            case .fullyCharged: self.sound.play(.fullyCharged)
-            case .lowBattery: self.sound.play(.lowBattery)
-            case .unplugged: break
-            }
-        }
-
         tap.onLevels = { [weak self] levels in
             self?.islands.setLevels(levels)
         }
@@ -334,23 +316,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.islands.withdraw(slot: Activity.recording(kind).slot)
             }
             if kind == .microphone { self.sound.play(active ? .micUnmute : .micMute) }
-        }
-
-        bluetooth.onEvent = { [weak self] device in
-            guard let self else { return }
-            self.islands.each { $0.device = device.connected ? device : nil }
-            self.islands.push(.device(device))
-            self.sound.play(device.connected ? .deviceConnect : .deviceDisconnect)
-
-            // `warnOnLowConnectBattery` promised this and nothing implemented it: a device could
-            // connect at 5% and the island said nothing.
-            guard self.settings.warnOnLowConnectBattery,
-                  device.connected,
-                  let level = device.ringPercent,
-                  level <= self.settings.deviceLowBatteryThreshold
-            else { return }
-            self.sound.play(.lowBattery)
-            Debug.log("device \(device.name) low at \(level)%")
         }
 
         rebuildLockScreen()
@@ -471,8 +436,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             island.gestures.cooldown = settings.gestureCooldown
         }
 
-        battery.lowThreshold = settings.lowBatteryThreshold
-
         calendar.lookaheadHours = settings.calendarLookaheadHours
         calendar.eventLimit = settings.calendarEventLimit
 
@@ -517,10 +480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                    start: { self.media.start() },
                    stop: { self.media.stop(); islands.each { $0.media = nil }; islands.withdraw(slot: "nowPlaying") })
 
-        setRunning("battery", settings.showBattery,
-                   start: { self.battery.start() },
-                   stop: { self.battery.stop(); islands.each { $0.battery = nil }; islands.withdraw(slot: "power") })
-
         setRunning("calendar", pro(settings.showCalendar) && !Self.skip("calendar"),
                    start: { self.calendar.start() },
                    stop: { self.calendar.stop(); islands.each { $0.events = [] }; self.routes.upcomingEvents = [] })
@@ -528,12 +487,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setRunning("routes", live(pro(settings.showCalendar && settings.showRoute), .routes) && !Self.skip("routes"),
                    start: { self.routes.start() },
                    stop: { self.routes.stop(); islands.withdraw(slot: "route") })
-
-        // Deferred at launch: IOBluetooth registration blocks on its own consent prompt, and
-        // nothing else should wait.
-        setRunning("bluetooth", settings.showBluetooth && !Self.skip("bluetooth"),
-                   start: { self.startDeferred("bluetooth", after: .milliseconds(600)) { self.bluetooth.start() } },
-                   stop: { self.bluetooth.stop(); islands.each { $0.device = nil }; islands.withdraw(slot: "device") })
 
         // The lock screen is the feature most likely to need switching off remotely: it uses
         // private CGS Space APIs and a bad macOS interaction can put a window over the login field.
@@ -548,15 +501,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !settings.showFocus { islands.withdraw(slot: "focus") }
         if !settings.showRecording {
             for kind in RecordingKind.allCases { islands.withdraw(slot: Activity.recording(kind).slot) }
-        }
-    }
-
-    /// Runs `body` shortly, unless the widget was switched off again in the meantime.
-    private func startDeferred(_ name: String, after delay: Duration, _ body: @escaping () -> Void) {
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: delay)
-            guard let self, self.running.contains(name) else { return }
-            body()
         }
     }
 
