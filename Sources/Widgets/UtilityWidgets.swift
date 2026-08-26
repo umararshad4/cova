@@ -1,0 +1,272 @@
+import AppKit
+import SwiftUI
+
+/// One note, always where you left it.
+struct NotesWidget: View {
+    @ObservedObject var droplet: NotesDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Scratch pad")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+            ZStack(alignment: .topLeading) {
+                if droplet.text.isEmpty {
+                    Text("Type here. It saves itself.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.35))
+                        .padding(.top, 2)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $droplet.text)
+                    .font(.system(size: 11))
+                    .scrollContentBackground(.hidden)
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A row of things to launch.
+struct QuickActionsWidget: View {
+    @ObservedObject var droplet: QuickActionsDroplet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Quick actions")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            if droplet.actions.isEmpty {
+                Text("Add apps or links in Settings › Quick actions.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(droplet.actions) { action in
+                            Button { droplet.run(action) } label: {
+                                VStack(spacing: 3) {
+                                    Group {
+                                        if let icon = action.icon {
+                                            Image(nsImage: icon).resizable()
+                                        } else {
+                                            Image(systemName: action.symbol)
+                                                .font(.system(size: 15))
+                                                .frame(width: 30, height: 30)
+                                        }
+                                    }
+                                    .frame(width: 30, height: 30)
+                                    Text(action.title)
+                                        .font(.system(size: 9))
+                                        .lineLimit(1)
+                                        .frame(width: 44)
+                                }
+                                .foregroundStyle(.white.opacity(0.8))
+                            }
+                            .buttonStyle(.plain)
+                            .help(action.raw)
+                        }
+                    }
+                    .padding(.horizontal, 1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Recents first, then a category strip.
+struct EmojiWidget: View {
+    @ObservedObject var droplet: EmojiDroplet
+
+    @State private var category = EmojiDroplet.categories.first?.id ?? ""
+
+    private var shown: [String] {
+        EmojiDroplet.categories.first { $0.id == category }?.emoji ?? []
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                ForEach(EmojiDroplet.categories) { item in
+                    Button { category = item.id } label: {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 10))
+                            .frame(width: 22, height: 18)
+                            .background(Capsule().fill(.white.opacity(category == item.id ? 0.14 : 0)))
+                            .foregroundStyle(.white.opacity(category == item.id ? 0.95 : 0.45))
+                    }
+                    .buttonStyle(.plain)
+                    .help(item.id)
+                }
+                Spacer(minLength: 0)
+                Button { droplet.openSystemPalette() } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 10))
+                        .frame(width: 22, height: 18)
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+                .help("Open the system emoji palette")
+            }
+
+            if !droplet.recents.isEmpty {
+                strip(droplet.recents, label: "Recent")
+            }
+            strip(shown, label: nil)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func strip(_ emoji: [String], label: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let label {
+                Text(label)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 3) {
+                    ForEach(emoji, id: \.self) { item in
+                        Button { droplet.pick(item) } label: {
+                            Text(item).font(.system(size: 17))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 1)
+            }
+        }
+    }
+}
+
+/// What is due, and a box to add one in plain English.
+struct RemindersWidget: View {
+    @ObservedObject var droplet: RemindersDroplet
+
+    @State private var phrase = ""
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Reminders")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
+                .textCase(.uppercase)
+                .kerning(0.6)
+
+            if droplet.items.isEmpty {
+                Text("Nothing due.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.45))
+            } else {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(droplet.items) { item in
+                            row(item)
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 4) {
+                TextField("Call Sam tomorrow at 3", text: $phrase)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white)
+                    .onSubmit(add)
+                Button(action: add) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .disabled(phrase.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(.white.opacity(failed ? 0.02 : 0.08)))
+            .overlay(Capsule().stroke(failed ? Color.orange.opacity(0.7) : .clear, lineWidth: 1))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ item: RemindersService.Item) -> some View {
+        HStack(spacing: 5) {
+            Button { droplet.complete(item.id) } label: {
+                Image(systemName: "circle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(item.isOverdue ? .orange : .white.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                if let due = item.due {
+                    Text(due, style: .relative)
+                        .font(.system(size: 9))
+                        .foregroundStyle(item.isOverdue ? .orange : .white.opacity(0.45))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func add() {
+        let trimmed = phrase.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        if droplet.add(trimmed) {
+            phrase = ""
+            failed = false
+        } else {
+            failed = true
+        }
+    }
+}
+
+/// "Design review Thursday at 2" → an event on Thursday at 2.
+///
+/// The date is taken *out* of the title rather than repeated in it, which is the whole point:
+/// an event called "Design review Thursday at 2" that is also on Thursday at 2 reads as a bug.
+struct EventComposer: View {
+    @State private var phrase = ""
+    @State private var failed = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "plus")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.45))
+            TextField("Design review Thursday at 2", text: $phrase)
+                .textFieldStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(.white)
+                .onSubmit(add)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(.white.opacity(0.08)))
+        .overlay(Capsule().stroke(failed ? Color.orange.opacity(0.7) : .clear, lineWidth: 1))
+        .help(failed ? "Could not find a date in that" : "Type an event in plain English")
+    }
+
+    private func add() {
+        let trimmed = phrase.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        if DropletRegistry.calendar.add(trimmed) {
+            phrase = ""
+            failed = false
+        } else {
+            failed = true
+        }
+    }
+}

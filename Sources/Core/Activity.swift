@@ -28,6 +28,8 @@ enum Activity: Equatable {
     case shelf(count: Int)
     /// Optional acknowledgement of a copy. Off by default — a toast on every ⌘C is noise.
     case clipboard(ClipboardKind)
+    /// A running countdown or Pomodoro phase. Live — it stays until it finishes or is reset.
+    case timer(label: String, display: String, fraction: Double)
 
     /// Higher wins. A volume nudge interrupts music; music resumes when the nudge expires.
     var priority: Int {
@@ -38,6 +40,9 @@ enum Activity: Equatable {
         // playing, but plugging in headphones mid-drop is the more urgent of the two.
         case .shelf: return 34
         case .clipboard: return 32
+        // Below music: a timer is ambient, and hiding what is playing for twenty-five minutes to
+        // show a number that changes once a second is the wrong trade.
+        case .timer: return 24
         case .power: return 30
         // Music is the resident view: HUDs and connect events interrupt it, but the ambient
         // indicators below must never hide it.
@@ -57,7 +62,7 @@ enum Activity: Equatable {
         case .device: return 4.0
         case .shelf: return 2.5
         case .clipboard: return 1.4
-        case .nowPlaying, .focus, .recording, .download, .route: return nil
+        case .nowPlaying, .focus, .recording, .download, .route, .timer: return nil
         }
     }
 
@@ -75,6 +80,7 @@ enum Activity: Equatable {
         case .route: return (32, 78)
         case .shelf: return (34, 74)
         case .clipboard: return (34, 66)
+        case .timer: return (32, 74)
         }
     }
 
@@ -96,6 +102,7 @@ enum Activity: Equatable {
         case .route: return "route"
         case .shelf: return "shelf"
         case .clipboard: return "clipboard"
+        case .timer: return "timer"
         }
     }
 

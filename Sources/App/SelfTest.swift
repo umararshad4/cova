@@ -427,6 +427,9 @@ func runHeadlessSelfTests() {
     runJiggleSelfTests()
     runClipboardSelfTests()
     runShelfLayoutSelfTests()
+    runTimerSelfTests()
+    runWeatherSelfTests()
+    runReminderSelfTests()
 
     // --- Kill switch: signed, version-aware, and fails open on anything suspect ---
     let flagKey = Curve25519.Signing.PrivateKey()
@@ -715,6 +718,7 @@ func runDropletRegistryTests() {
     known.insert("route")
     known.insert(Activity.shelf(count: 1).slot)
     known.insert(Activity.clipboard(.text).slot)
+    known.insert(Activity.timer(label: "", display: "", fraction: 0).slot)
     for kind in RecordingKind.allCases { known.insert(Activity.recording(kind).slot) }
     for droplet in all {
         for slot in droplet.slots {
@@ -1163,4 +1167,190 @@ func runShelfLayoutSelfTests() {
         precondition(ShelfWidget.named(slot.widget) != nil,
                      "the default layout names \(slot.widget), which is not in the catalog")
     }
+}
+
+
+/// The timer. Pure, driven by a synthetic clock — every interesting bug in a countdown is a
+/// boundary, and none of them are reachable if the clock is real.
+@MainActor
+func runTimerSelfTests() {
+    // --- A countdown ends exactly once ---
+    var countdown = TimerEngine()
+    countdown.start(10)
+    precondition(countdown.phase == .running, "starting must run")
+    precondition(countdown.tick(9) == .none, "it must not finish early")
+    precondition(countdown.tick(1) == .finished, "it must finish when it reaches zero")
+    precondition(countdown.phase == .idle, "a finished countdown must go idle")
+    precondition(countdown.tick(5) == .none, "a finished countdown must not keep firing")
+
+    // --- Never shows a negative time ---
+    var overshoot = TimerEngine()
+    overshoot.start(5)
+    _ = overshoot.tick(60)
+    precondition(overshoot.display == "0:00", "an overshoot must clamp, not read -0:55")
+
+    // --- Formatting crosses the hour ---
+    var long = TimerEngine()
+    long.start(3_725)
+    precondition(long.display == "1:02:05", "past an hour must read h:mm:ss, got \(long.display)")
+    long.start(65)
+    precondition(long.display == "1:05", "under an hour must read m:ss, got \(long.display)")
+
+    // --- Pomodoro: the long break lands on the cycle, not one past it ---
+    var pomodoro = TimerEngine()
+    pomodoro.settings = TimerEngine.Settings(work: 10, shortBreak: 4, longBreak: 8, cycle: 4)
+    pomodoro.startPomodoro()
+    precondition(pomodoro.phase == .work, "a Pomodoro must start with work")
+
+    var phases: [TimerEngine.Phase] = []
+    for _ in 0..<8 {
+        if case .phaseChanged(let phase) = pomodoro.tick(pomodoro.remaining) { phases.append(phase) }
+    }
+    precondition(phases == [.shortBreak, .work, .shortBreak, .work,
+                            .shortBreak, .work, .longBreak, .work],
+                 "the long break must land on the fourth work interval, got \(phases)")
+
+    // --- Pause and resume keep the phase and the duration agreeing ---
+    var paused = TimerEngine()
+    paused.settings = TimerEngine.Settings(work: 10, shortBreak: 4, longBreak: 8, cycle: 4)
+    paused.startPomodoro()
+    _ = paused.tick(3)
+    paused.pause()
+    precondition(paused.phase == .paused, "pause must pause")
+    let held = paused.remaining
+    _ = paused.tick(5)
+    precondition(paused.remaining == held, "a paused timer must not advance")
+    paused.resume()
+    precondition(paused.phase == .work, "resuming a work interval must return to work, not to a break")
+
+    // --- Progress is a real fraction ---
+    var progress = TimerEngine()
+    progress.start(100)
+    precondition(progress.fraction == 0, "a fresh timer must read 0")
+    _ = progress.tick(25)
+    precondition(abs(progress.fraction - 0.25) < 0.001, "a quarter elapsed must read 0.25")
+    precondition(TimerEngine().fraction == 0, "an idle timer must not divide by zero")
+
+    // --- Reset clears everything, including the Pomodoro count ---
+    var dirty = TimerEngine()
+    dirty.startPomodoro()
+    _ = dirty.tick(dirty.remaining)
+    dirty.reset()
+    precondition(dirty.phase == .idle && dirty.remaining == 0 && dirty.completed == 0,
+                 "reset must clear the phase, the clock and the cycle count")
+}
+
+
+/// Weather. The parsing and the privacy coarsening, both pure — the network is not involved.
+@MainActor
+func runWeatherSelfTests() {
+    // --- Coordinates must actually be coarsened before they leave the Mac ---
+    //
+    // This is a privacy claim the app makes in its own settings pane, so it is worth a test rather
+    // than a comment: a silently exact coordinate is a regression nobody would ever notice.
+    precondition(WeatherService.coarsen(52.379189) == 52.4, "latitude must round to one decimal")
+    precondition(WeatherService.coarsen(-4.899431) == -4.9, "a negative longitude must round too")
+    precondition(WeatherService.coarsen(0) == 0, "zero must survive rounding")
+
+    let url = WeatherService.url(latitude: 52.379189, longitude: 4.899431, fahrenheit: false)
+    let query = url?.query ?? ""
+    precondition(query.contains("latitude=52.4") && query.contains("longitude=4.9"),
+                 "the request must carry the rounded coordinate, not the exact one: \(query)")
+    precondition(!query.contains("52.379"), "the exact latitude must never reach the query string")
+    precondition(url?.scheme == "https", "weather must never be fetched over plain HTTP")
+
+    precondition(WeatherService.url(latitude: 0, longitude: 0, fahrenheit: true)?
+                    .query?.contains("temperature_unit=fahrenheit") == true,
+                 "the unit preference must reach the request")
+
+    // --- Parsing a recorded payload ---
+    let payload = Data("""
+    {"current":{"temperature_2m":17.4,"apparent_temperature":16.1,"is_day":1,"weather_code":61},
+     "daily":{"temperature_2m_max":[19.8],"temperature_2m_min":[11.2]}}
+    """.utf8)
+    guard let parsed = WeatherService.parse(payload) else {
+        preconditionFailure("a well-formed payload must parse")
+    }
+    precondition(parsed.temperature == 17.4, "temperature must survive parsing")
+    precondition(parsed.high == 19.8 && parsed.low == 11.2, "today's range must survive parsing")
+    precondition(parsed.summary == "Rain", "code 61 is rain, got \(parsed.summary)")
+    precondition(parsed.symbol == "cloud.rain.fill", "code 61 must pick the rain symbol")
+
+    // --- A broken or partial payload must degrade, not crash ---
+    precondition(WeatherService.parse(Data("not json".utf8)) == nil, "junk must parse to nil")
+    precondition(WeatherService.parse(Data("{}".utf8)) == nil, "an empty object must parse to nil")
+    precondition(WeatherService.parse(Data(#"{"current":{"temperature_2m":9}}"#.utf8)) == nil,
+                 "a payload with no weather code must parse to nil rather than guessing")
+
+    // A payload with no daily block is still usable — the range is optional, the temperature is not.
+    let noDaily = WeatherService.parse(Data(#"{"current":{"temperature_2m":9,"weather_code":0}}"#.utf8))
+    precondition(noDaily?.temperature == 9 && noDaily?.high == nil,
+                 "a missing daily block must lose the range, not the reading")
+
+    // --- Night codes pick night symbols ---
+    precondition(WeatherService.symbol(for: 0, isDay: false) == "moon.stars.fill",
+                 "a clear night must not draw the sun")
+    precondition(WeatherService.symbol(for: 999, isDay: true) == "cloud.fill",
+                 "an unknown WMO code must fall back rather than render nothing")
+}
+
+
+/// Natural-language dates and reminder ordering. Both pure; neither needs EventKit.
+@MainActor
+func runReminderSelfTests() {
+    // --- The date comes out of the title, rather than being repeated back ---
+    //
+    // This is the whole point of the feature. A reminder called "Call Sam tomorrow at 3pm" that is
+    // *also* due tomorrow at 3pm reads as a bug, and it is the obvious thing to get wrong.
+    let calendar = Calendar.current
+    let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: Date()) ?? Date()
+
+    let lunch = NaturalDate.parse("Lunch with Sam tomorrow at 1pm", relativeTo: noon)
+    precondition(lunch.title == "Lunch with Sam",
+                 "the date must be removed from the title, got \(lunch.title.debugDescription)")
+    precondition(lunch.date != nil, "a phrase naming a time must produce a date")
+    precondition(lunch.hasTime, "1pm must register as a time, not just a day")
+
+    // Trailing prepositions left behind by the removal.
+    precondition(NaturalDate.parse("Standup on Monday", relativeTo: noon).title == "Standup",
+                 "a dangling 'on' must be trimmed")
+    precondition(NaturalDate.parse("Ship the build by Friday", relativeTo: noon).title
+                    == "Ship the build", "a dangling 'by' must be trimmed")
+
+    // --- A phrase with no date is still a valid reminder ---
+    let plain = NaturalDate.parse("Buy milk", relativeTo: noon)
+    precondition(plain.title == "Buy milk" && plain.date == nil,
+                 "a phrase with no date must keep its whole title and have no due date")
+    precondition(!plain.hasTime, "no date means no time")
+
+    // --- A phrase that is only a date keeps its text rather than becoming untitled ---
+    let bare = NaturalDate.parse("tomorrow", relativeTo: noon)
+    precondition(!bare.title.isEmpty,
+                 "a phrase that is only a date must keep its text, not create an untitled reminder")
+
+    precondition(NaturalDate.parse("   ", relativeTo: noon).title.isEmpty,
+                 "whitespace must produce nothing, so the add button has something to refuse")
+
+    // --- A day with no clock time is a day, not midnight ---
+    let allDay = NaturalDate.parse("Dentist on 14 March", relativeTo: noon)
+    precondition(!allDay.hasTime,
+                 "a date with no clock time must not claim one — otherwise it lands at midnight")
+
+    // --- Ordering: dated first and soonest first, undated last ---
+    func item(_ title: String, _ due: Date?) -> RemindersService.Item {
+        RemindersService.Item(id: title, title: title, due: due, completed: false, listName: nil)
+    }
+    let now = Date()
+    let sorted = RemindersService.sort([
+        item("undated", nil),
+        item("later", now.addingTimeInterval(7_200)),
+        item("overdue", now.addingTimeInterval(-3_600)),
+        item("soon", now.addingTimeInterval(600)),
+    ], now: now)
+    precondition(sorted.map(\.title) == ["overdue", "soon", "later", "undated"],
+                 "overdue first, then soonest, undated last — got \(sorted.map(\.title))")
+
+    precondition(item("late", now.addingTimeInterval(-60)).isOverdue, "a past due date is overdue")
+    precondition(!item("soon", now.addingTimeInterval(60)).isOverdue, "a future due date is not")
+    precondition(!item("undated", nil).isOverdue, "an undated reminder can never be overdue")
 }

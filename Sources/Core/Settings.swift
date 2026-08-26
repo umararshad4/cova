@@ -101,6 +101,42 @@ final class Settings: ObservableObject {
     /// The Home grid, as JSON. One key rather than a pile, because the shape is a list.
     @Stored("island.homeLayout") var shelfHomeLayout = ""
 
+    // MARK: - Reminders
+
+    @Stored("reminders.enabled") var remindersEnabled = false
+    @Stored("reminders.limit") var reminderLimit = 6
+
+    // MARK: - Utilities
+
+    @Stored("notes.enabled") var notesEnabled = true
+    @Stored("quickActions.enabled") var quickActionsEnabled = true
+    /// Paths and URLs. `NSWorkspace.open` treats an app, a document, a folder, an https link and a
+    /// shortcuts:// link identically, so one string per action is the whole model.
+    @Stored("quickActions.items") var quickActions: [String] = []
+    @Stored("emoji.enabled") var emojiEnabled = true
+    @Stored("emoji.recents") var emojiRecents: [String] = []
+
+    // MARK: - Weather
+    //
+    // Off by default. It is the one feature that sends anything off this Mac, and an app that
+    // quietly starts making network requests is not the app this one claims to be.
+
+    @Stored("weather.enabled") var weatherEnabled = false
+    @Stored("weather.fahrenheit") var weatherFahrenheit = false
+
+    // MARK: - Output device
+
+    @Stored("audioOutput.enabled") var audioOutputEnabled = true
+
+    // MARK: - Timer
+
+    @Stored("timer.enabled") var timerEnabled = true
+    @Stored("timer.pomodoroWork") var pomodoroWorkMinutes = 25
+    @Stored("timer.pomodoroShortBreak") var pomodoroShortBreakMinutes = 5
+    @Stored("timer.pomodoroLongBreak") var pomodoroLongBreakMinutes = 15
+    /// Work intervals before the long break.
+    @Stored("timer.pomodoroCycle") var pomodoroCycle = 4
+
     // MARK: - Clipboard
     //
     // Off by default, deliberately. An app that silently starts recording everything you copy is

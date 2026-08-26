@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The Home pane: a grid of widgets the user composes.
@@ -242,10 +243,13 @@ struct ShelfWidgetContent: View {
                 placeholder("Nothing playing", "music.note")
             }
         case "calendar":
-            if coordinator.events.isEmpty {
-                placeholder("Nothing scheduled", "calendar")
-            } else {
-                CalendarPanel(events: coordinator.events)
+            VStack(spacing: 5) {
+                if coordinator.events.isEmpty {
+                    placeholder("Nothing scheduled", "calendar")
+                } else {
+                    CalendarPanel(events: coordinator.events)
+                }
+                EventComposer()
             }
         case "battery":
             BatteryWidget(state: coordinator.battery)
@@ -263,6 +267,20 @@ struct ShelfWidgetContent: View {
             }
         case "shelf":
             ShelfPanel(store: coordinator.shelf)
+        case "timer":
+            TimerWidget(droplet: DropletRegistry.timer)
+        case "audioOutput":
+            AudioOutputWidget(droplet: DropletRegistry.audioOutput)
+        case "weather":
+            WeatherWidget(droplet: DropletRegistry.weather)
+        case "notes":
+            NotesWidget(droplet: DropletRegistry.notes)
+        case "quickActions":
+            QuickActionsWidget(droplet: DropletRegistry.quickActions)
+        case "emoji":
+            EmojiWidget(droplet: DropletRegistry.emoji)
+        case "reminders":
+            RemindersWidget(droplet: DropletRegistry.reminders)
         default:
             placeholder("Unknown widget", "questionmark")
         }
@@ -302,6 +320,20 @@ struct BatteryWidget: View {
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white)
+                }
+                // Setting Low Power Mode itself is `pmset`, which needs an admin password — so the
+                // honest one-tap version is to open the pane that has the switch, rather than to
+                // pop an authorisation dialog out of a notch.
+                if !state.isCharging, state.percent <= 25 {
+                    Button {
+                        NSWorkspace.shared.open(URL(string:
+                            "x-apple.systempreferences:com.apple.preference.battery")!)
+                    } label: {
+                        Text("Low Power Mode…")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
                 }
             } else {
                 Text("—")

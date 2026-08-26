@@ -34,6 +34,10 @@
 	<string>Tyland shows your upcoming events in the notch.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Tyland shows your upcoming events in the notch.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Tyland shows what is due and lets you add a reminder from the notch.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Tyland shows what is due and lets you add a reminder from the notch.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Tyland shows an indicator when your camera is in use.</string>
 	<key>NSHighResolutionCapable</key>

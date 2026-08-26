@@ -40,6 +40,14 @@ final class CalendarDroplet: Droplet {
         service.eventLimit = settings.calendarEventLimit
     }
 
+    /// Makes an event from a plain sentence. Surfaced on the calendar widget.
+    @discardableResult
+    func add(_ phrase: String) -> Bool {
+        guard service.create(phrase) else { return false }
+        ctx.sound.play(.plugIn)
+        return true
+    }
+
     func start() { service.start() }
 
     func stop() {

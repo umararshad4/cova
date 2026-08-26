@@ -20,6 +20,9 @@ enum DropletPane {
         case "downloads": DownloadsPane(settings: settings)
         case "shelf": ShelfSettingsPane(settings: settings)
         case "clipboard": ClipboardSettingsPane(settings: settings)
+        case "timer": TimerSettingsPane(settings: settings)
+        case "weather": WeatherSettingsPane(settings: settings)
+        case "quickActions": QuickActionsSettingsPane(settings: settings)
         case "lockScreen": LockScreenPane(settings: settings)
         default: EmptyView()
         }
@@ -321,6 +324,95 @@ private struct ClipboardSettingsPane: View {
             guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
                   !settings.clipboardExcludedApps.contains(id) else { continue }
             settings.clipboardExcludedApps.append(id)
+        }
+    }
+}
+
+private struct TimerSettingsPane: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        Section {
+            StepperRow(title: "Focus", value: $settings.pomodoroWorkMinutes,
+                       range: 5...90, step: 5, suffix: " min")
+            StepperRow(title: "Short break", value: $settings.pomodoroShortBreakMinutes,
+                       range: 1...30, step: 1, suffix: " min")
+            StepperRow(title: "Long break", value: $settings.pomodoroLongBreakMinutes,
+                       range: 5...60, step: 5, suffix: " min")
+            StepperRow(title: "Long break after", value: $settings.pomodoroCycle,
+                       range: 2...8, step: 1, suffix: " sessions")
+        } header: {
+            Text("Pomodoro")
+        } footer: {
+            Text("The countdown timer takes its duration from the ruler on the widget itself.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct WeatherSettingsPane: View {
+    @ObservedObject var settings: Settings
+
+    var body: some View {
+        Section {
+            Picker("Units", selection: $settings.weatherFahrenheit) {
+                Text("Celsius").tag(false)
+                Text("Fahrenheit").tag(true)
+            }
+        } footer: {
+            Text("Conditions come from Open-Meteo, which needs no account and no API key. This is "
+                 + "the only feature in Tyland that sends anything off this Mac, which is why it "
+                 + "is off until you turn it on — and your coordinates are rounded to one decimal "
+                 + "place (about 11 km) first, so what leaves is a city rather than an address.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct QuickActionsSettingsPane: View {
+    @ObservedObject var settings: Settings
+    @State private var link = ""
+
+    var body: some View {
+        Section("Actions") {
+            ForEach(settings.quickActions, id: \.self) { raw in
+                HStack {
+                    Text(QuickActionsDroplet.Action(raw: raw).title)
+                    Spacer()
+                    Button("Remove") { settings.quickActions.removeAll { $0 == raw } }
+                        .buttonStyle(.link)
+                }
+                .help(raw)
+            }
+            HStack {
+                Button("Add app or file…") { addFile() }
+                Spacer()
+            }
+            HStack {
+                TextField("https://… or shortcuts://…", text: $link)
+                Button("Add") {
+                    let trimmed = link.trimmingCharacters(in: .whitespaces)
+                    guard !trimmed.isEmpty, !settings.quickActions.contains(trimmed) else { return }
+                    settings.quickActions.append(trimmed)
+                    link = ""
+                }
+                .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+
+    private func addFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Choose an app, file or folder to put on the quick actions row."
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls where !settings.quickActions.contains(url.path) {
+            settings.quickActions.append(url.path)
         }
     }
 }

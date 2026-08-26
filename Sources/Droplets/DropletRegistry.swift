@@ -16,6 +16,13 @@ enum DropletRegistry {
     @MainActor static let lockScreen = LockScreenDroplet()
     @MainActor static let shelf = ShelfDroplet()
     @MainActor static let clipboard = ClipboardDroplet()
+    @MainActor static let timer = TimerDroplet()
+    @MainActor static let audioOutput = AudioOutputDroplet()
+    @MainActor static let weather = WeatherDroplet()
+    @MainActor static let notes = NotesDroplet()
+    @MainActor static let quickActions = QuickActionsDroplet()
+    @MainActor static let emoji = EmojiDroplet()
+    @MainActor static let reminders = RemindersDroplet()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -29,6 +36,13 @@ enum DropletRegistry {
         DownloadsDroplet(),
         shelf,
         clipboard,
+        timer,
+        audioOutput,
+        weather,
+        notes,
+        quickActions,
+        emoji,
+        reminders,
         lockScreen,
     ]
 

@@ -47,6 +47,41 @@ final class CalendarService {
         EKEventStore.authorizationStatus(for: .event)
     }
 
+    /// Creates an event from a plain sentence. Returns false when nothing usable came out.
+    ///
+    /// A phrase that names a day but no clock time becomes an **all-day** event rather than one
+    /// that starts at midnight — "Dentist on 14 March" is not a midnight appointment, and putting
+    /// it there is the difference between a feature people use and one they undo.
+    @discardableResult
+    func create(_ phrase: String, defaultDuration: TimeInterval = 3_600) -> Bool {
+        let parsed = NaturalDate.parse(phrase)
+        guard !parsed.title.isEmpty, let start = parsed.date else { return false }
+        guard let calendar = store.defaultCalendarForNewEvents else {
+            Debug.log("calendar: no default calendar for new events")
+            return false
+        }
+        let event = EKEvent(eventStore: store)
+        event.title = parsed.title
+        event.calendar = calendar
+        if parsed.hasTime {
+            event.startDate = start
+            event.endDate = start.addingTimeInterval(defaultDuration)
+        } else {
+            event.isAllDay = true
+            let day = Calendar.current.startOfDay(for: start)
+            event.startDate = day
+            event.endDate = Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day
+        }
+        do {
+            try store.save(event, span: .thisEvent, commit: true)
+            refresh()
+            return true
+        } catch {
+            Debug.log("calendar: save failed — \(error.localizedDescription)")
+            return false
+        }
+    }
+
     func stop() {
         refreshTimer?.invalidate()
         refreshTimer = nil

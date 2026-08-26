@@ -114,6 +114,12 @@ publishes, but `package.sh` prints a loud warning: an ad-hoc artifact is for loc
 | Shelf | Drop files on the notch, drag them back out, or shake mid-drag for a floating basket |
 | Clipboard | Searchable history with collections, and text read out of images on device. **Off by default** |
 | Widgets | A Home grid you compose: long-press to edit, springboard-style |
+| Timer | Countdown with a scrubbable ruler, and a Pomodoro cycle |
+| Output device | Speakers, headphones, HomePod, any AirPlay receiver — one click |
+| Weather | Open-Meteo. **Off by default** — the only thing here that leaves this Mac |
+| Reminders | Apple's reminders, plus "Call Sam tomorrow at 3" |
+| Plain-English events | The date comes *out* of the title rather than being repeated in it |
+| Scratch pad, quick actions, emoji | The small stuff a notch is actually good for |
 | Onboarding | Two steps: choose what you want, then be asked only for what those choices need |
 | Settings | A sidebar of droplets plus General, Appearance, Gestures, Sounds, Privacy and License — 42 preferences, every one of them live |
 
@@ -237,6 +243,33 @@ never fired — all silently, with no error anywhere.
 
 The tell: a detached-task canary logged while a MainActor canary did not. If MainActor tasks stop
 running, something is occupying the actor — sample the process and look for `mach_msg`.
+
+## Weather is the only thing that leaves this Mac
+
+Everything else in Tyland is local. Weather is not, so it gets three things the rest do not:
+
+- **Off by default.** An app that quietly starts making network requests is not the app this one
+  claims to be.
+- **Coordinates rounded to one decimal place** — about 11 km — before the request is built, so what
+  leaves is a city rather than an address. `WeatherService.coarsen` is separated out and asserted in
+  `--self-test`, because a silently exact coordinate is a privacy regression nobody would notice.
+- **Open-Meteo**, which needs no account and no API key. WeatherKit would need a paid Developer
+  Program entitlement, and this app is deliberately buildable with nothing but Command Line Tools.
+
+Fifteen-minute refresh: weather does not change faster than that, and a menubar app hammering a free
+public API is how the free public API stops being free.
+
+## Plain English, and what it takes out
+
+"Design review Thursday at 2" becomes an event called *Design review*, on Thursday at 2 — not an
+event called "Design review Thursday at 2" that is also on Thursday at 2. `NSDataDetector` finds the
+date (it is the same detector that underlines dates in Mail, so it already speaks every locale the
+system does); the unglamorous half is removing the matched range from the title and trimming the
+preposition it leaves behind.
+
+A phrase that names a day but no clock time becomes an **all-day** event rather than one starting at
+midnight. "Dentist on 14 March" is not a midnight appointment, and putting it there is the
+difference between a feature people use and one they undo.
 
 ## The clipboard is off by default, polls at 4 Hz, and is not encrypted
 

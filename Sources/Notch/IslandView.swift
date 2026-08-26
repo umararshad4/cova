@@ -207,6 +207,8 @@ struct CompactActivityView: View {
             symbol("tray.and.arrow.down.fill", tint: .accentColor)
         case .clipboard(let kind):
             symbol(kind.symbol, tint: .accentColor)
+        case .timer(_, _, let fraction):
+            TimerRing(fraction: fraction)
         }
     }
 
@@ -256,6 +258,12 @@ struct CompactActivityView: View {
         case .clipboard:
             Text("Copied")
                 .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+        case .timer(_, let display, _):
+            Text(display)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.orange)
                 .lineLimit(1)
         }
     }

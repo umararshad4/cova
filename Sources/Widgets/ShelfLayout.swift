@@ -34,6 +34,20 @@ struct ShelfWidget: Identifiable, Equatable {
                     requires: "bluetooth", defaultSpan: .small),
         ShelfWidget(id: "shelf", title: "Shelf", symbol: "tray.full",
                     requires: "shelf", defaultSpan: .wide),
+        ShelfWidget(id: "timer", title: "Timer", symbol: "timer",
+                    requires: "timer", defaultSpan: .small),
+        ShelfWidget(id: "audioOutput", title: "Output", symbol: "airplayaudio",
+                    requires: "audioOutput", defaultSpan: .small),
+        ShelfWidget(id: "weather", title: "Weather", symbol: "cloud.sun",
+                    requires: "weather", defaultSpan: .small),
+        ShelfWidget(id: "notes", title: "Scratch pad", symbol: "note.text",
+                    requires: "notes", defaultSpan: .small),
+        ShelfWidget(id: "quickActions", title: "Quick actions", symbol: "square.grid.2x2",
+                    requires: "quickActions", defaultSpan: .wide),
+        ShelfWidget(id: "emoji", title: "Emoji", symbol: "face.smiling",
+                    requires: "emoji", defaultSpan: .wide),
+        ShelfWidget(id: "reminders", title: "Reminders", symbol: "checklist",
+                    requires: "reminders", defaultSpan: .small),
     ]
 
     static func named(_ id: String) -> ShelfWidget? { catalog.first { $0.id == id } }
@@ -93,5 +107,22 @@ struct ShelfLayout: Codable, Equatable {
         let slot = slots.remove(at: from)
         let to = slots.firstIndex { $0.widget == other } ?? slots.count
         slots.insert(slot, at: to)
+    }
+}
+
+/// The countdown ring that replaces the notch's leading glyph while a timer runs.
+struct TimerRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(.orange.opacity(0.22), lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: max(fraction, 0.001))
+                .stroke(.orange, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 19, height: 19)
     }
 }

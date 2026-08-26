@@ -11,6 +11,7 @@ import EventKit
 /// be inferred from a call that failed, so they report `.unknown` rather than pretending.
 enum Permission: String, CaseIterable, Identifiable {
     case calendar
+    case reminders
     case location
     case bluetooth
     case camera
@@ -22,6 +23,7 @@ enum Permission: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .calendar: return "Calendar"
+        case .reminders: return "Reminders"
         case .location: return "Location"
         case .bluetooth: return "Bluetooth"
         case .camera: return "Camera"
@@ -35,6 +37,9 @@ enum Permission: String, CaseIterable, Identifiable {
         switch self {
         case .calendar:
             return "Shows what's next in the notch, and how long until it starts."
+        case .reminders:
+            return "Shows what is due, and lets you add one from the island. "
+                + "They are Apple's reminders, so they sync everywhere you already use them."
         case .location:
             return "Works out when to leave for an event that has an address. "
                 + "Only used when such an event exists, and never leaves this Mac."
@@ -62,6 +67,12 @@ enum Permission: String, CaseIterable, Identifiable {
     @MainActor
     var status: Status {
         switch self {
+        case .reminders:
+            switch EKEventStore.authorizationStatus(for: .reminder) {
+            case .notDetermined: return .notDetermined
+            case .denied, .restricted: return .denied
+            default: return .granted   // .authorized on 13, .fullAccess on 14+
+            }
         case .calendar:
             switch EKEventStore.authorizationStatus(for: .event) {
             case .notDetermined: return .notDetermined
@@ -98,6 +109,7 @@ enum Permission: String, CaseIterable, Identifiable {
         let base = "x-apple.systempreferences:com.apple.preference.security?"
         switch self {
         case .calendar: return URL(string: base + "Privacy_Calendars")
+        case .reminders: return URL(string: base + "Privacy_Reminders")
         case .location: return URL(string: base + "Privacy_LocationServices")
         case .bluetooth: return URL(string: base + "Privacy_Bluetooth")
         case .camera: return URL(string: base + "Privacy_Camera")
@@ -131,6 +143,16 @@ enum Permission: String, CaseIterable, Identifiable {
         case .camera:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor in completion(granted) }
+            }
+        case .reminders:
+            let store = EKEventStore()
+            let handler: (Bool, Error?) -> Void = { granted, _ in
+                Task { @MainActor in completion(granted) }
+            }
+            if #available(macOS 14.0, *) {
+                store.requestFullAccessToReminders(completion: handler)
+            } else {
+                store.requestAccess(to: .reminder, completion: handler)
             }
         case .location, .bluetooth, .audioCapture, .downloads:
             // These are granted by using the feature, not by asking up front.
