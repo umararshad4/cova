@@ -53,9 +53,6 @@ protocol Droplet: AnyObject {
     var slots: [String] { get }
     /// Deferred start, for services whose first call blocks on a consent prompt.
     var startDelay: Duration? { get }
-    /// True for the handful whose lifecycle is a state machine rather than a boolean. They are
-    /// still listed, gated and asked about in onboarding; only the reconcile loop skips them.
-    var managesOwnLifecycle: Bool { get }
     /// Preserves a documented `debugSkipServices` token across an id split.
     var legacySkipToken: String? { get }
 
@@ -80,7 +77,6 @@ extension Droplet {
     var dependsOn: (any Droplet)? { nil }
     var slots: [String] { [] }
     var startDelay: Duration? { nil }
-    var managesOwnLifecycle: Bool { false }
     var legacySkipToken: String? { nil }
 
     var ctx: DropletContext { state.context }

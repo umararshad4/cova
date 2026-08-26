@@ -13,6 +13,7 @@ enum DropletRegistry {
     @MainActor static let routes = RouteDroplet(calendar: calendar)
     /// Focus and recording are two features over one service — see `ActivitySource`.
     @MainActor static let activitySource = ActivitySource()
+    @MainActor static let lockScreen = LockScreenDroplet()
 
     @MainActor static let all: [any Droplet] = [
         media,
@@ -24,6 +25,7 @@ enum DropletRegistry {
         FocusDroplet(source: activitySource),
         RecordingDroplet(source: activitySource),
         DownloadsDroplet(),
+        lockScreen,
     ]
 
     /// Every droplet gets a chance to re-evaluate when the island's visibility or expansion

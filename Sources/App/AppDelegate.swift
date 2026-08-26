@@ -25,16 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var previousCrash: String?
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
-    private var lockScreen: LockScreenController?
     private let sound = SoundService()
     private var runtime = RuntimePresentationState()
     private var presentationObservation: NSKeyValueObservation?
     private var hiddenWatch: Heartbeat.Token?
     private var settingsObservation: AnyCancellable?
-    /// Which optional services are currently running, so toggling a widget on and off is idempotent.
-    /// Shrinks to nothing as each service becomes a `Droplet`, which tracks its own.
-    private var running: Set<String> = []
-
     /// Handed to every droplet once, at `startServices()`. `lazy` because it needs `islands`.
     private lazy var context = DropletContext(
         islands: islands, settings: settings, license: license, flags: flags, sound: sound
@@ -101,7 +96,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         audio.stop()
         brightness.stop()
-        lockScreen?.stop()
         sound.stop()
         for droplet in DropletRegistry.all { droplet.setRunning(false) }
         presentationObservation?.invalidate()
@@ -201,22 +195,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.panel.onScroll = { event in gestures.handle(event) }
     }
 
-    /// Diagnostic hook, driven by `defaults write <bundle-id> debugSkipServices "a,b"`.
-    /// Env vars do not survive LaunchServices, so this has to come from defaults.
-    private static let skipped: Set<String> = Set(
-        (UserDefaults.standard.string(forKey: "debugSkipServices") ?? "")
-            .split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
-    )
-    private static func skip(_ name: String) -> Bool { skipped.contains(name) }
-
-    /// The last hand-written gate. `DropletContext.wants(_:)` covers every registered feature;
-    /// the lock screen is not one, because its lifecycle is a state machine rather than a boolean.
-    private func pro(_ wanted: Bool) -> Bool { wanted && license.isPro }
-
-    private func live(_ wanted: Bool, _ feature: FeatureFlags.Feature) -> Bool {
-        wanted && flags.isEnabled(feature)
-    }
-
     private func startServices() {
         Debug.log("startServices")
         // Callbacks are wired at attach, not at start, so switching a widget off and on again
@@ -241,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brightness.onKeyboardChange = { [weak self] level in
             self?.islands.push(.keyboardBacklight(level: level))
         }
-        if !Self.skip("brightness") { brightness.start() }
+        if !DropletContext.skipped.contains("brightness") { brightness.start() }
 
         rebuildLockScreen()
 
@@ -253,15 +231,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// when that island changes, because it holds a reference to the coordinator it renders.
     private func rebuildLockScreen() {
         guard let primary = islands.primary else { return }
-        if let existing = lockScreen, existing.coordinator === primary.coordinator { return }
-        lockScreen?.stop()
-        running.remove("lockScreen")
-        let controller = LockScreenController(coordinator: primary.coordinator)
-        controller.onSuppressionChange = { [weak self] suppressed in
+        DropletRegistry.lockScreen.onSuppressionChange = { [weak self] suppressed in
             self?.runtime.lifecycleSuppressed = suppressed
             self?.reconcileRuntime()
         }
-        lockScreen = controller
+        DropletRegistry.lockScreen.rebuild(for: primary.coordinator)
     }
 
     private func showOnboarding() {
@@ -366,35 +340,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshPresentation()
     }
 
-    /// Starts and stops the optional services to match the Widgets tab. Turning a widget off also
-    /// withdraws its slot, so a live activity cannot linger on screen after its source is gone.
+    /// Brings every droplet in line with its preference, licence, kill switch and dependencies.
+    /// Turning one off also withdraws its slots, so a live activity cannot linger on screen after
+    /// its source is gone.
     private func reconcileServices() {
-        let islands = self.islands
-
-        // `apply` before `setRunning` is load-bearing: a droplet's `apply` only restarts a running
-        // service, so on the first pass `start()` picks the config up instead of restarting.
-        for droplet in DropletRegistry.all where !droplet.managesOwnLifecycle {
+        // `apply` before `setRunning` is load-bearing: a droplet's `apply` only restarts a service
+        // that is already running, so on the first pass `start()` picks the config up instead.
+        for droplet in DropletRegistry.all {
             droplet.apply(settings)
             droplet.setRunning(context.wants(droplet))
-        }
-
-        // The lock screen is the feature most likely to need switching off remotely: it uses
-        // private CGS Space APIs and a bad macOS interaction can put a window over the login field.
-        setRunning("lockScreen", live(pro(settings.lockScreenEnabled), .lockScreen),
-                   start: { self.lockScreen?.start() },
-                   stop: { self.lockScreen?.stop() })
-
-    }
-
-    private func setRunning(_ name: String, _ wanted: Bool, start: () -> Void, stop: () -> Void) {
-        if wanted, !running.contains(name) {
-            running.insert(name)
-            Debug.log("starting \(name)")
-            start()
-        } else if !wanted, running.contains(name) {
-            running.remove(name)
-            Debug.log("stopping \(name)")
-            stop()
         }
     }
 
